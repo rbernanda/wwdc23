@@ -3,6 +3,7 @@ import Foundation
 enum AppTab: String, CaseIterable, Hashable {
     case home
     case valueBet
+    case challenge
     case roulette
 
     var title: String {
@@ -11,6 +12,8 @@ enum AppTab: String, CaseIterable, Hashable {
             return "Home"
         case .valueBet:
             return "Value Bet"
+        case .challenge:
+            return "Challenge"
         case .roulette:
             return "Roulette"
         }
@@ -22,6 +25,8 @@ enum AppTab: String, CaseIterable, Hashable {
             return "house"
         case .valueBet:
             return "chart.line.uptrend.xyaxis"
+        case .challenge:
+            return "checkmark.seal"
         case .roulette:
             return "gamecontroller"
         }

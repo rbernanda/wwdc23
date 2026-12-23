@@ -6,6 +6,7 @@ struct MyApp: App {
     @StateObject private var homeViewModel = HomeViewModel()
     @StateObject private var homeCalculatorViewModel = ValueBetViewModel()
     @StateObject private var valueBetViewModel = ValueBetViewModel()
+    @StateObject private var challengeViewModel = ChallengeViewModel()
     @StateObject private var rouletteViewModel = RouletteViewModel()
 
     var body: some Scene {
@@ -14,6 +15,9 @@ struct MyApp: App {
                 HomeView(
                     viewModel: homeViewModel,
                     calculatorViewModel: homeCalculatorViewModel,
+                    onStartChallenge: {
+                        selectedTab = .challenge
+                    },
                     onStartRoulette: {
                         selectedTab = .roulette
                     }
@@ -32,6 +36,14 @@ struct MyApp: App {
                         Label(AppTab.valueBet.title, systemImage: AppTab.valueBet.systemImage)
                     }
                     .tag(AppTab.valueBet)
+
+                ChallengeView(viewModel: challengeViewModel)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(AppTheme.canvas.ignoresSafeArea())
+                    .tabItem {
+                        Label(AppTab.challenge.title, systemImage: AppTab.challenge.systemImage)
+                    }
+                    .tag(AppTab.challenge)
 
                 RouletteView(viewModel: rouletteViewModel)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

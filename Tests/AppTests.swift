@@ -693,6 +693,58 @@ struct AppTestsMain {
             }
         }
 
+        // MARK: - Spot the Value Bet Challenge
+
+        runner.run("ChallengeScenario defaults balance +EV and -EV traps with exact EV math") {
+            let defaults = ChallengeScenario.defaults
+            try expectEqual(defaults.count, 8)
+            try expectEqual(defaults.filter { $0.optimalDecision == .bet }.count, 4)
+            try expectEqual(defaults.filter { $0.optimalDecision == .pass }.count, 4)
+            try expectEqual(AppTab.allCases.count, 4)
+
+            let maxAvailableEV = defaults.map { max($0.expectedValue, 0.0) }.reduce(0.0, +)
+            try expectApprox(maxAvailableEV, 37.00, tolerance: 0.05)
+
+            for scenario in defaults {
+                try expect(!scenario.title.contains("\u{2014}"), "Scenario title must not contain em dashes")
+                try expect(!scenario.prompt.contains("\u{2014}"), "Scenario prompt must not contain em dashes")
+                try expect(!scenario.explanation.contains("\u{2014}"), "Scenario explanation must not contain em dashes")
+            }
+        }
+
+        runner.runMainActor("ChallengeViewModel tracks EV process, simulated luck, summary, and restart") {
+            // Deterministic roll 0.99 makes every bet lose in simulation to prove process vs. luck separation
+            let vm = ChallengeViewModel(randomUnitProvider: { 0.99 })
+            try expectEqual(vm.progressText, "1 of 8")
+            try expect(!vm.isCompleted, "Should not start completed")
+
+            for scenario in vm.scenarios {
+                vm.submit(decision: scenario.optimalDecision)
+                try expect(vm.hasAnsweredCurrent, "Current answer should be recorded")
+                let countBeforeDup = vm.records.count
+                vm.submit(decision: .pass) // Ignored while waiting to advance
+                try expectEqual(vm.records.count, countBeforeDup)
+                vm.advance()
+            }
+
+            try expect(vm.isCompleted, "Challenge should complete after final scenario")
+            let summary = vm.summary
+            try expectEqual(summary.totalScenarios, 8)
+            try expectEqual(summary.optimalDecisions, 8)
+            try expectEqual(summary.betsPlaced, 4)
+            try expectEqual(summary.passesMade, 4)
+            try expectApprox(summary.accuracyPercent, 100.0)
+            try expectApprox(summary.capturedExpectedValue, 37.00, tolerance: 0.05)
+            try expectApprox(summary.maxPossibleExpectedValue, 37.00, tolerance: 0.05)
+            try expectApprox(summary.simulatedNetProfit, -400.0, tolerance: 0.01) // 4 optimal bets lost to variance
+            try expectEqual(summary.gradeHeadline, "Sharp EV Discipline")
+
+            vm.restart()
+            try expectEqual(vm.currentIndex, 0)
+            try expect(!vm.isCompleted, "Restart should clear completed flag")
+            try expect(vm.records.isEmpty, "Restart should clear recorded answers")
+        }
+
         print("\nResults: \(runner.passed) passed, \(runner.failed) failed")
         if runner.failed > 0 {
             exit(1)

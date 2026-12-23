@@ -65,7 +65,7 @@ final class HomeViewModel: ObservableObject {
         StorySlide(
             id: 6,
             paragraphs: [
-                "Next, try the roulette table. It calculates the live expected value of every wager you place so you can see the house edge in action.",
+                "Put the math to the test in two ways: try the Spot the Value Bet Challenge to practice separating EV process from luck, or open the Roulette table and Fast-Forward Lab to see the house edge in action.",
                 "Have fun, and gamble responsibly."
             ]
         )
