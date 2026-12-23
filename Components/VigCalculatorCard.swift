@@ -8,45 +8,28 @@ struct VigCalculatorCard: View {
     }
 
     @ObservedObject var viewModel: ValueBetViewModel
+    var showOddsFormatPicker: Bool = false
+    var useWideSplit: Bool = false
+
     @FocusState private var focusedField: VigField?
+    @State private var isFormulaExpanded: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            marketTypeSelector
-            oddsFormatSelector
-            presetSection
-
-            VStack(alignment: .leading, spacing: 12) {
-                let labels = viewModel.vigMarketType.outcomeLabels
-                oddsField(label: "\(labels[0]) odds", field: .sideA, text: $viewModel.vigSideAOdds)
-                oddsField(label: "\(labels[1]) odds", field: .sideB, text: $viewModel.vigSideBOdds)
-                if viewModel.vigMarketType == .threeWay {
-                    oddsField(label: "\(labels[2]) odds", field: .sideC, text: $viewModel.vigSideCOdds)
+        Group {
+            if useWideSplit {
+                HStack(alignment: .top, spacing: 24) {
+                    marketInputsCard
+                        .frame(maxWidth: 440)
+                    vigAnalysisCard
+                        .frame(maxWidth: .infinity)
                 }
-            }
-
-            resultSection
-
-            if viewModel.hasAnyVigInput {
-                Button {
-                    focusedField = nil
-                    viewModel.resetVig()
-                } label: {
-                    Label("Clear odds", systemImage: "xmark.circle")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundColor(AppTheme.textSecondary)
-                        .frame(minHeight: AppTheme.Layout.minimumTapTarget)
+            } else {
+                VStack(spacing: 18) {
+                    marketInputsCard
+                    vigAnalysisCard
                 }
-                .buttonStyle(.plain)
             }
         }
-        .padding(20)
-        .background(AppTheme.surface)
-        .cornerRadius(AppTheme.CornerRadius.card)
-        .overlay(
-            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.card)
-                .stroke(AppTheme.border, lineWidth: 1)
-        )
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -57,242 +40,304 @@ struct VigCalculatorCard: View {
         }
     }
 
-    private var marketTypeSelector: some View {
-        HStack(spacing: 8) {
-            ForEach(VigMarketType.allCases) { type in
-                let isSelected = viewModel.vigMarketType == type
-                Button {
-                    focusedField = nil
-                    viewModel.vigMarketType = type
-                } label: {
-                    HStack(spacing: 5) {
-                        if isSelected {
-                            Image(systemName: "checkmark")
-                                .font(.caption2.bold())
-                                .accessibilityHidden(true)
+    private var marketInputsCard: some View {
+        LedgerSurface(background: AppTheme.surface, borderColor: AppTheme.hairline, padding: 20) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Text("Market Line")
+                        .font(AppTheme.Typography.editorialHeadline(.title3))
+                        .foregroundColor(AppTheme.textPrimary)
+
+                    Spacer()
+
+                    if viewModel.hasAnyVigInput {
+                        Button {
+                            focusedField = nil
+                            viewModel.resetVig()
+                        } label: {
+                            Text("Clear")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(AppTheme.textSecondary)
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: AppTheme.Layout.minimumTapTarget)
                         }
-                        Text(type.displayName)
-                            .font(.caption.weight(.semibold))
+                        .buttonStyle(DeskPressButtonStyle())
+                        .accessibilityLabel("Clear market odds")
                     }
-                    .foregroundColor(isSelected ? AppTheme.canvas : AppTheme.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
-                    .background(isSelected ? AppTheme.amber : AppTheme.elevatedSurface)
-                    .cornerRadius(AppTheme.CornerRadius.control)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                            .stroke(isSelected ? AppTheme.amber : AppTheme.border, lineWidth: 1)
+                }
+
+                DeskSegmentedControl(
+                    options: VigMarketType.allCases,
+                    selection: viewModel.vigMarketType,
+                    title: \.displayName,
+                    onSelect: { type in
+                        focusedField = nil
+                        viewModel.vigMarketType = type
+                    }
+                )
+
+                if showOddsFormatPicker {
+                    DeskSegmentedControl(
+                        options: OddsFormat.allCases,
+                        selection: viewModel.oddsFormat,
+                        title: \.displayName,
+                        onSelect: { format in
+                            focusedField = nil
+                            viewModel.setOddsFormat(format)
+                        }
                     )
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(type.displayName)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+                presetGridSection
+
+                VStack(alignment: .leading, spacing: 12) {
+                    let labels = viewModel.vigMarketType.outcomeLabels
+                    oddsField(label: "\(labels[0]) odds", field: .sideA, text: $viewModel.vigSideAOdds)
+                    oddsField(label: "\(labels[1]) odds", field: .sideB, text: $viewModel.vigSideBOdds)
+                    if viewModel.vigMarketType == .threeWay {
+                        oddsField(label: "\(labels[2]) odds", field: .sideC, text: $viewModel.vigSideCOdds)
+                    }
+                }
             }
         }
     }
 
-    private var oddsFormatSelector: some View {
-        HStack(spacing: 8) {
-            ForEach(OddsFormat.allCases) { format in
-                let isSelected = viewModel.oddsFormat == format
-                Button {
-                    focusedField = nil
-                    viewModel.setOddsFormat(format)
-                } label: {
-                    HStack(spacing: 5) {
-                        if isSelected {
-                            Image(systemName: "checkmark")
-                                .font(.caption2.bold())
-                                .accessibilityHidden(true)
-                        }
-                        Text(format.displayName)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                    }
-                    .foregroundColor(isSelected ? AppTheme.canvas : AppTheme.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
-                    .background(isSelected ? AppTheme.amber : AppTheme.elevatedSurface)
-                    .cornerRadius(AppTheme.CornerRadius.control)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                            .stroke(isSelected ? AppTheme.amber : AppTheme.border, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Odds format: \(format.displayName)")
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-        }
-    }
+    private var presetGridSection: some View {
+        let columns = [
+            GridItem(.flexible(), spacing: 8),
+            GridItem(.flexible(), spacing: 8)
+        ]
 
-    private var presetSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Try a market")
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Sample markets")
                 .font(.caption.weight(.semibold))
                 .foregroundColor(AppTheme.textSecondary)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(viewModel.vigPresets) { preset in
-                        let isActive = viewModel.isVigPresetActive(preset)
-                        Button {
-                            focusedField = nil
-                            viewModel.applyVigPreset(preset)
-                        } label: {
-                            HStack(spacing: 6) {
-                                if isActive {
-                                    Image(systemName: "checkmark")
-                                        .font(.caption2.bold())
-                                        .accessibilityHidden(true)
-                                }
-                                Text(preset.title)
-                                    .font(.caption.weight(.semibold))
-                                    .lineLimit(1)
-                            }
-                            .foregroundColor(isActive ? AppTheme.canvas : AppTheme.textPrimary)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: AppTheme.Layout.minimumTapTarget)
-                            .background(isActive ? AppTheme.amber : AppTheme.elevatedSurface)
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(viewModel.vigPresets) { preset in
+                    let isActive = viewModel.isVigPresetActive(preset)
+                    Button {
+                        focusedField = nil
+                        viewModel.applyVigPreset(preset)
+                    } label: {
+                        Text(preset.title)
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(isActive ? AppTheme.brass : AppTheme.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
+                            .background(isActive ? AppTheme.elevatedSurface : AppTheme.canvas)
                             .cornerRadius(AppTheme.CornerRadius.control)
                             .overlay(
                                 RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                                    .stroke(isActive ? AppTheme.amber : AppTheme.border, lineWidth: 1)
+                                    .stroke(isActive ? AppTheme.brass : AppTheme.hairline, lineWidth: isActive ? 1.5 : 1)
                             )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Load market preset: \(preset.title)")
-                        .accessibilityAddTraits(isActive ? .isSelected : [])
                     }
+                    .buttonStyle(DeskPressButtonStyle())
+                    .accessibilityLabel("Load market preset: \(preset.title)")
+                    .accessibilityAddTraits(isActive ? .isSelected : [])
                 }
             }
         }
     }
 
-    private func oddsField(label: String, field: VigField, text: Binding<String>) -> some View {
-        let isFocused = focusedField == field
+    private var vigAnalysisCard: some View {
+        LedgerSurface(background: AppTheme.surface, borderColor: AppTheme.hairline, padding: 22) {
+            VStack(alignment: .leading, spacing: 18) {
+                switch viewModel.vigEvaluation {
+                case .incomplete:
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Overround & No-Vig Fair Prices")
+                            .font(AppTheme.Typography.editorialHeadline(.title3))
+                            .foregroundColor(AppTheme.textPrimary)
+                        BrassLedgerRule(highlightWidth: 40)
+                        Text("Load a sample market or enter \(viewModel.oddsFormat.displayName.lowercased()) odds for every outcome to uncover the bookmaker's built-in hold and fair probabilities.")
+                            .font(.subheadline)
+                            .lineSpacing(4)
+                            .foregroundColor(AppTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.subheadline.weight(.medium))
-                .foregroundColor(AppTheme.textPrimary)
+                case .invalid(let message):
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(AppTheme.lossText)
+                            .accessibilityHidden(true)
+                        Text(message)
+                            .font(.subheadline)
+                            .foregroundColor(AppTheme.lossText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
 
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.up.right")
-                    .foregroundColor(AppTheme.amber)
-                    .frame(width: 20)
-                    .accessibilityHidden(true)
+                case .calculated(let result):
+                    calculatedVigContent(result)
+                }
 
-                TextField(viewModel.oddsFormat.placeholder, text: text)
-                    .keyboardType(viewModel.oddsFormat == .decimal ? .decimalPad : .numbersAndPunctuation)
-                    .foregroundColor(AppTheme.textPrimary)
-                    .focused($focusedField, equals: field)
-                    .accessibilityLabel(label)
+                DisclosureGroup(isExpanded: $isFormulaExpanded) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Overround = (Sum of 1 / Odds) - 1")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundColor(AppTheme.textPrimary)
+                        Text("Fair Prob = Implied Prob / Total Implied")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundColor(AppTheme.textPrimary)
+                        Text("Bookmaker hold equals 1 - (1 / Total Implied). Proportional vig removal reveals each side's no-vig fair price.")
+                            .font(.caption)
+                            .foregroundColor(AppTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 8)
+                } label: {
+                    Text("Formula Reference")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(AppTheme.brass)
+                }
+                .tint(AppTheme.brass)
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: AppTheme.Layout.minimumTapTarget)
-            .background(AppTheme.elevatedSurface)
-            .cornerRadius(AppTheme.CornerRadius.control)
-            .overlay(
-                RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                    .stroke(isFocused ? AppTheme.amber : AppTheme.border, lineWidth: isFocused ? 2 : 1)
-            )
         }
     }
 
-    @ViewBuilder
-    private var resultSection: some View {
-        switch viewModel.vigEvaluation {
-        case .incomplete:
-            Text("Enter \(viewModel.oddsFormat.displayName.lowercased()) odds for every outcome to calculate bookmaker overround, hold, and fair no-vig odds.")
+    private func calculatedVigContent(_ result: VigResult) -> some View {
+        let marginColor = marginColor(for: result)
+
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(result.isArbitrage ? "Arbitrage Margin" : "Bookmaker Hold")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(marginColor)
+                    Text(AppTheme.formatPercent(result.bookmakerHoldPercent, decimals: 2))
+                        .font(.system(size: 36, weight: .bold, design: .serif).monospacedDigit())
+                        .foregroundColor(AppTheme.textPrimary)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Total Implied")
+                        .font(.caption2)
+                        .foregroundColor(AppTheme.textSecondary)
+                    Text(AppTheme.formatPercent(result.totalImpliedPercent, decimals: 2))
+                        .font(.title3.bold().monospacedDigit())
+                        .foregroundColor(AppTheme.textPrimary)
+                    Text("Overround \(AppTheme.formatPercent(result.overroundPercent, decimals: 2, signed: true))")
+                        .font(.caption.bold().monospacedDigit())
+                        .foregroundColor(marginColor)
+                }
+            }
+
+            overroundVisualBar(result)
+
+            Text(marketNote(for: result))
                 .font(.footnote)
                 .foregroundColor(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-        case .invalid(let message):
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(AppTheme.lossText)
-                    .accessibilityHidden(true)
-                Text(message)
-                    .font(.footnote)
-                    .foregroundColor(AppTheme.lossText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-
-        case .calculated(let result):
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    summaryColumn(
-                        label: "Total Implied",
-                        value: AppTheme.formatPercent(result.totalImpliedPercent, decimals: 2),
-                        valueColor: AppTheme.textPrimary
-                    )
-                    summaryColumn(
-                        label: "Overround",
-                        value: AppTheme.formatPercent(result.overroundPercent, decimals: 2, signed: true),
-                        valueColor: marginColor(for: result)
-                    )
-                    summaryColumn(
-                        label: "Book Hold",
-                        value: AppTheme.formatPercent(result.bookmakerHoldPercent, decimals: 2),
-                        valueColor: marginColor(for: result)
-                    )
-                }
-                .padding(.vertical, 10)
-                .overlay(
-                    Rectangle().fill(AppTheme.border.opacity(0.4)).frame(height: 1),
-                    alignment: .top
-                )
-                .overlay(
-                    Rectangle().fill(AppTheme.border.opacity(0.4)).frame(height: 1),
-                    alignment: .bottom
-                )
-
-                Text(marketNote(for: result))
-                    .font(.footnote)
-                    .foregroundColor(AppTheme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                VStack(spacing: 8) {
-                    ForEach(result.outcomes) { outcome in
-                        outcomeRow(outcome)
-                    }
+            VStack(spacing: 10) {
+                ForEach(result.outcomes) { outcome in
+                    outcomeRow(outcome)
                 }
             }
         }
     }
 
-    private func summaryColumn(label: String, value: String, valueColor: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.caption)
-                .foregroundColor(AppTheme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(value)
-                .font(.subheadline.bold().monospacedDigit())
-                .foregroundColor(valueColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+    private func overroundVisualBar(_ result: VigResult) -> some View {
+        let maxScale = max(result.totalImpliedPercent + 4.0, 112.0)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { geo in
+                let width = max(geo.size.width, 1)
+                let hundredX = width * CGFloat(100.0 / maxScale)
+                let totalWidth = width * CGFloat(min(result.totalImpliedPercent / maxScale, 1.0))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(AppTheme.canvas)
+                            .frame(height: 24)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(AppTheme.hairline, lineWidth: 1)
+                            )
+
+                        // Base 100% fair market share
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(AppTheme.elevatedSurface)
+                            .frame(width: min(totalWidth, hundredX), height: 20)
+                            .padding(.leading, 2)
+
+                        // Overround slice extending past 100%
+                        if totalWidth > hundredX + 1 {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(AppTheme.crimson)
+                                .frame(width: max(totalWidth - hundredX - 2, 2), height: 20)
+                                .offset(x: hundredX + 1)
+                        }
+
+                        // 100% fair market brass rule
+                        Rectangle()
+                            .fill(AppTheme.brass)
+                            .frame(width: 2, height: 30)
+                            .offset(x: hundredX)
+                    }
+                    .frame(height: 30)
+
+                    ZStack(alignment: .leading) {
+                        HStack {
+                            Text("0%")
+                            Spacer()
+                            Text(AppTheme.formatPercent(maxScale, decimals: 0))
+                        }
+
+                        Text("100% Fair")
+                            .foregroundColor(AppTheme.brass)
+                            .position(
+                                x: min(max(hundredX, 42), width - 58),
+                                y: 7
+                            )
+                    }
+                    .frame(height: 14)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundColor(AppTheme.textSecondary)
+                }
+            }
+            .frame(height: 50)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityHidden(true)
     }
 
     private func outcomeRow(_ outcome: VigOutcomeResult) -> some View {
+        let offeredFormatted = viewModel.oddsFormat.format(decimalOdds: outcome.offeredDecimalOdds)
         let fairOddsFormatted = viewModel.oddsFormat.format(decimalOdds: outcome.fairDecimalOdds)
         let fairProbText = AppTheme.formatPercent(outcome.fairProbabilityPercent)
         let impliedText = AppTheme.formatPercent(outcome.impliedProbabilityPercent)
 
-        return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(outcome.label): Fair \(fairOddsFormatted)")
-                    .font(.subheadline.bold().monospacedDigit())
-                    .foregroundColor(AppTheme.textPrimary)
-                Text("Fair prob \(fairProbText) (book implies \(impliedText))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundColor(AppTheme.textSecondary)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(outcome.label)
+                        .font(.subheadline.bold())
+                        .foregroundColor(AppTheme.textPrimary)
+                    Text("Offered \(offeredFormatted)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(AppTheme.textSecondary)
+                }
+
+                HStack(spacing: 8) {
+                    Text("Fair \(fairOddsFormatted)")
+                        .font(.subheadline.bold().monospacedDigit())
+                        .foregroundColor(AppTheme.brass)
+                    Text("·")
+                        .foregroundColor(AppTheme.textSecondary)
+                        .accessibilityHidden(true)
+                    Text("Fair \(fairProbText) vs. Implied \(impliedText)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(AppTheme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
 
             Spacer(minLength: 8)
@@ -304,27 +349,56 @@ struct VigCalculatorCard: View {
                 Text("Test in EV")
                     .font(.caption.bold())
                     .foregroundColor(AppTheme.canvas)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 14)
                     .frame(minHeight: AppTheme.Layout.minimumTapTarget)
                     .background(AppTheme.emerald)
                     .cornerRadius(AppTheme.CornerRadius.control)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DeskPressButtonStyle())
             .accessibilityLabel("Send \(outcome.label) offered odds and \(fairProbText) fair probability to Value Bet calculator")
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
         .background(AppTheme.elevatedSurface)
         .cornerRadius(AppTheme.CornerRadius.control)
     }
 
+    private func oddsField(label: String, field: VigField, text: Binding<String>) -> some View {
+        let isFocused = focusedField == field
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(AppTheme.textSecondary)
+
+            HStack(spacing: 10) {
+                Text("@")
+                    .font(.subheadline.bold().monospacedDigit())
+                    .foregroundColor(isFocused ? AppTheme.brass : AppTheme.textSecondary)
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+
+                TextField(viewModel.oddsFormat.placeholder, text: text)
+                    .font(.body.monospacedDigit())
+                    .keyboardType(viewModel.oddsFormat == .decimal ? .decimalPad : .numbersAndPunctuation)
+                    .foregroundColor(AppTheme.textPrimary)
+                    .focused($focusedField, equals: field)
+                    .accessibilityLabel(label)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: AppTheme.Layout.minimumTapTarget)
+            .background(AppTheme.canvas)
+            .cornerRadius(AppTheme.CornerRadius.control)
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                    .stroke(isFocused ? AppTheme.brass : AppTheme.hairline, lineWidth: isFocused ? 1.5 : 1)
+            )
+        }
+    }
+
     private func marginColor(for result: VigResult) -> Color {
-        if result.isArbitrage {
-            return AppTheme.emerald
-        }
-        if result.isFairMarket {
-            return AppTheme.textPrimary
-        }
+        if result.isArbitrage { return AppTheme.emerald }
+        if result.isFairMarket { return AppTheme.textPrimary }
         return AppTheme.lossText
     }
 
@@ -336,6 +410,6 @@ struct VigCalculatorCard: View {
             return "Implied probabilities sum to 100% with zero bookmaker margin."
         }
         let holdPerHundred = AppTheme.formatCurrency(result.bookmakerHoldPercent)
-        return "Across a balanced book, this margin builds in roughly \(holdPerHundred) of expected bookmaker hold per $100 wagered."
+        return "Across a balanced book, this margin builds roughly \(holdPerHundred) of expected bookmaker hold per $100 wagered."
     }
 }

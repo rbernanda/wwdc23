@@ -4,13 +4,23 @@ struct RouletteSimulationLabView: View {
     @ObservedObject var viewModel: RouletteViewModel
     let isWide: Bool
 
+    private struct IntOption: Identifiable, Hashable {
+        let value: Int
+        var id: Int { value }
+    }
+
+    private struct DoubleOption: Identifiable, Hashable {
+        let value: Double
+        var id: Double { value }
+    }
+
     var body: some View {
         ScrollView {
             Group {
                 if isWide {
-                    HStack(alignment: .top, spacing: 20) {
+                    HStack(alignment: .top, spacing: 22) {
                         controlsPanel
-                            .frame(width: 340)
+                            .frame(width: 356)
 
                         resultsPanel
                             .frame(maxWidth: .infinity)
@@ -22,256 +32,246 @@ struct RouletteSimulationLabView: View {
                     }
                 }
             }
-            .padding(isWide ? 24 : 16)
+            .frame(maxWidth: AppTheme.Layout.maxWorkbenchWidth)
+            .padding(.horizontal, isWide ? 28 : 16)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
         }
     }
 
     private var controlsPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Simulation Setup")
-                .font(.headline)
-                .foregroundColor(AppTheme.textPrimary)
+        LedgerSurface(background: AppTheme.surface, borderColor: AppTheme.hairline, padding: 18) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Simulation Setup")
+                    .font(AppTheme.Typography.editorialHeadline(.title3))
+                    .foregroundColor(AppTheme.textPrimary)
 
-            labeledSection("Wheel variant") {
-                HStack(spacing: 8) {
-                    ForEach(RouletteVariant.allCases) { variant in
-                        optionButton(
-                            title: variant.shortName,
-                            subtitle: AppTheme.formatPercent(-variant.houseEdgePercent, decimals: 2),
-                            isSelected: viewModel.variant == variant
-                        ) {
-                            viewModel.selectVariant(variant)
-                        }
-                    }
-                }
-            }
-
-            labeledSection("Betting strategy") {
-                HStack(spacing: 8) {
-                    ForEach(RouletteStrategy.allCases) { strategy in
-                        optionButton(
-                            title: strategy.displayName,
-                            isSelected: viewModel.simStrategy == strategy
-                        ) {
-                            viewModel.simStrategy = strategy
-                        }
-                    }
+                labeledSection("Wheel variant") {
+                    DeskSegmentedControl(
+                        options: RouletteVariant.allCases,
+                        selection: viewModel.variant,
+                        title: \.shortName,
+                        subtitle: { AppTheme.formatPercent(-$0.houseEdgePercent, decimals: 2) },
+                        onSelect: { viewModel.selectVariant($0) }
+                    )
                 }
 
-                Text(viewModel.simStrategy.shortDescription)
-                    .font(.caption)
-                    .foregroundColor(AppTheme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                labeledSection("Betting strategy") {
+                    DeskSegmentedControl(
+                        options: RouletteStrategy.allCases,
+                        selection: viewModel.simStrategy,
+                        title: \.displayName,
+                        onSelect: { viewModel.simStrategy = $0 }
+                    )
 
-            labeledSection("Bet color") {
-                HStack(spacing: 8) {
-                    ForEach(RouletteColor.allCases) { color in
-                        optionButton(
-                            title: color.displayName,
-                            subtitle: color.payoutLabel(for: viewModel.variant),
-                            isSelected: viewModel.simBetColor == color
-                        ) {
-                            viewModel.simBetColor = color
-                        }
+                    Text(viewModel.simStrategy.shortDescription)
+                        .font(.caption)
+                        .foregroundColor(AppTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                labeledSection("Bet color") {
+                    DeskSegmentedControl(
+                        options: RouletteColor.allCases,
+                        selection: viewModel.simBetColor,
+                        title: \.displayName,
+                        subtitle: { $0.payoutLabel(for: viewModel.variant) },
+                        onSelect: { viewModel.simBetColor = $0 }
+                    )
+                }
+
+                labeledSection("Number of spins") {
+                    let options = RouletteSimulationConfig.spinCountOptions.map { IntOption(value: $0) }
+                    DeskSegmentedControl(
+                        options: options,
+                        selection: IntOption(value: viewModel.simSpinCount),
+                        title: { AppTheme.formatWholeNumber($0.value) },
+                        onSelect: { viewModel.simSpinCount = $0.value }
+                    )
+                }
+
+                labeledSection("Starting bankroll") {
+                    let options = RouletteSimulationConfig.bankrollOptions.map { DoubleOption(value: $0) }
+                    DeskSegmentedControl(
+                        options: options,
+                        selection: DoubleOption(value: viewModel.simStartingBankroll),
+                        title: { AppTheme.formatWholeCurrency(Int($0.value)) },
+                        onSelect: { viewModel.simStartingBankroll = $0.value }
+                    )
+                }
+
+                labeledSection("Base wager") {
+                    let options = RouletteSimulationConfig.baseStakeOptions.map { DoubleOption(value: $0) }
+                    DeskSegmentedControl(
+                        options: options,
+                        selection: DoubleOption(value: viewModel.simBaseStake),
+                        title: { AppTheme.formatWholeCurrency(Int($0.value)) },
+                        onSelect: { viewModel.simBaseStake = $0.value }
+                    )
+                }
+
+                if viewModel.simStrategy == .martingale {
+                    labeledSection("Casino table limit") {
+                        let options = RouletteSimulationConfig.tableLimitOptions.map { DoubleOption(value: $0) }
+                        DeskSegmentedControl(
+                            options: options,
+                            selection: DoubleOption(value: viewModel.simTableLimit),
+                            title: { AppTheme.formatWholeCurrency(Int($0.value)) },
+                            onSelect: { viewModel.simTableLimit = $0.value }
+                        )
                     }
                 }
-            }
 
-            labeledSection("Number of spins") {
-                HStack(spacing: 8) {
-                    ForEach(RouletteSimulationConfig.spinCountOptions, id: \.self) { count in
-                        optionButton(
-                            title: "\(count.formatted())",
-                            isSelected: viewModel.simSpinCount == count
-                        ) {
-                            viewModel.simSpinCount = count
-                        }
-                    }
-                }
-            }
-
-            labeledSection("Starting bankroll") {
-                HStack(spacing: 8) {
-                    ForEach(RouletteSimulationConfig.bankrollOptions, id: \.self) { amount in
-                        optionButton(
-                            title: AppTheme.formatWholeCurrency(Int(amount)),
-                            isSelected: viewModel.simStartingBankroll == amount
-                        ) {
-                            viewModel.simStartingBankroll = amount
-                        }
-                    }
-                }
-            }
-
-            labeledSection("Base wager") {
-                HStack(spacing: 8) {
-                    ForEach(RouletteSimulationConfig.baseStakeOptions, id: \.self) { stake in
-                        optionButton(
-                            title: AppTheme.formatWholeCurrency(Int(stake)),
-                            isSelected: viewModel.simBaseStake == stake
-                        ) {
-                            viewModel.simBaseStake = stake
-                        }
-                    }
-                }
-            }
-
-            if viewModel.simStrategy == .martingale {
-                labeledSection("Casino table limit") {
+                Button {
+                    viewModel.runSimulation()
+                } label: {
                     HStack(spacing: 8) {
-                        ForEach(RouletteSimulationConfig.tableLimitOptions, id: \.self) { limit in
-                            optionButton(
-                                title: AppTheme.formatWholeCurrency(Int(limit)),
-                                isSelected: viewModel.simTableLimit == limit
-                            ) {
-                                viewModel.simTableLimit = limit
-                            }
-                        }
+                        Image(systemName: "play.fill")
+                            .font(.caption)
+                            .accessibilityHidden(true)
+                        Text(viewModel.simulationResult == nil ? "Run Simulation" : "Run New Simulation")
+                            .font(.headline)
                     }
+                    .foregroundColor(AppTheme.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(AppTheme.crimson)
+                    .cornerRadius(AppTheme.CornerRadius.control)
                 }
+                .buttonStyle(DeskPressButtonStyle())
+                .padding(.top, 2)
             }
-
-            Button {
-                viewModel.runSimulation()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "play.fill")
-                        .accessibilityHidden(true)
-                    Text(viewModel.simulationResult == nil ? "Run Simulation" : "Run New Simulation")
-                        .font(.headline)
-                }
-                .foregroundColor(AppTheme.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(AppTheme.crimson)
-                .cornerRadius(AppTheme.CornerRadius.control)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
         }
-        .padding(16)
-        .background(AppTheme.surface)
-        .cornerRadius(AppTheme.CornerRadius.card)
     }
 
     private var resultsPanel: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if let result = viewModel.simulationResult {
-                BankrollChartView(
-                    title: chartQuestionTitle(for: result),
-                    points: result.points,
-                    startingBankroll: result.config.startingBankroll,
-                    xAxisLabel: "Spins",
-                    animationTrigger: viewModel.simulationRunID
-                )
+        LedgerSurface(background: AppTheme.surface, borderColor: AppTheme.hairline, padding: 22) {
+            VStack(alignment: .leading, spacing: 18) {
+                if let result = viewModel.simulationResult {
+                    BankrollChartView(
+                        title: chartQuestionTitle(for: result),
+                        points: result.points,
+                        startingBankroll: result.config.startingBankroll,
+                        xAxisLabel: "Spins",
+                        animationTrigger: viewModel.simulationRunID,
+                        isInteractive: true,
+                        compactHeight: isWide ? 255 : 205
+                    )
 
-                metricsGrid(for: result)
+                    telemetryGrid(for: result)
 
-                Text(simulationTakeaway(for: result))
-                    .font(.subheadline)
-                    .foregroundColor(AppTheme.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppTheme.elevatedSurface)
-                    .cornerRadius(AppTheme.CornerRadius.control)
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Law of Large Numbers & Martingale Lab")
-                        .font(.title3.bold())
-                        .foregroundColor(AppTheme.textPrimary)
-
-                    Text("Single spins feel unpredictable. Fast-forward 10, 100, or 1,000 spins to watch how actual bankrolls track the mathematical house edge, or test why Martingale doubling breaks down against a table limit.")
-                        .font(.body)
-                        .foregroundColor(AppTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text("Choose a strategy and tap Run Simulation to plot your bankroll against expected value.")
+                    Text(simulationTakeaway(for: result))
                         .font(.subheadline)
-                        .foregroundColor(AppTheme.amber)
+                        .lineSpacing(3)
+                        .foregroundColor(AppTheme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AppTheme.elevatedSurface)
+                        .cornerRadius(AppTheme.CornerRadius.control)
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Law of Large Numbers & Martingale Lab")
+                            .font(AppTheme.Typography.editorialTitle(.title2))
+                            .foregroundColor(AppTheme.textPrimary)
+
+                        BrassLedgerRule(highlightWidth: 44)
+
+                        Text("Single spins feel unpredictable. Fast-forward 10, 100, or 1,000 spins to watch how actual bankrolls drift toward the house edge, or test why Martingale doubling breaks down against a table limit.")
+                            .font(.body)
+                            .lineSpacing(4)
+                            .foregroundColor(AppTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text("Configure a strategy on the left and tap Run Simulation to plot actual bankroll against expected value.")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundColor(AppTheme.brass)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 20)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 24)
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppTheme.surface)
-        .cornerRadius(AppTheme.CornerRadius.card)
     }
 
-    private func metricsGrid(for result: RouletteSimulationResult) -> some View {
-        VStack(spacing: 0) {
-            metricRow(
+    private func telemetryGrid(for result: RouletteSimulationResult) -> some View {
+        let columns = isWide
+            ? [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+            : [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+        return LazyVGrid(columns: columns, spacing: 10) {
+            telemetryTile(
                 label: "Final Bankroll",
-                value: result.wentBankrupt
-                    ? "$0.00 (Bankrupt at spin \(result.completedSpins))"
-                    : AppTheme.formatCurrency(result.finalBankroll),
+                value: result.wentBankrupt ? "$0.00" : AppTheme.formatCurrency(result.finalBankroll),
+                detail: result.wentBankrupt
+                    ? "Bankrupt at spin \(AppTheme.formatWholeNumber(result.completedSpins))"
+                    : "Net \(AppTheme.formatCurrency(result.netProfit, signed: true))",
                 valueColor: result.netProfit >= 0 ? AppTheme.emerald : AppTheme.lossText
             )
-            dividerLine
-            metricRow(
+
+            telemetryTile(
                 label: "Expected Bankroll",
                 value: AppTheme.formatCurrency(result.expectedFinalBankroll),
-                valueColor: AppTheme.amber
+                detail: "EV \(AppTheme.formatCurrency(result.expectedNetProfit, signed: true))",
+                valueColor: AppTheme.brass
             )
-            dividerLine
-            metricRow(
-                label: "Total Wagered",
-                value: AppTheme.formatCurrency(result.totalWagered),
-                valueColor: AppTheme.textPrimary
-            )
-            dividerLine
-            metricRow(
+
+            telemetryTile(
                 label: "Max Drawdown",
-                value: "\(AppTheme.formatCurrency(result.maxDrawdown)) (\(AppTheme.formatPercent(result.maxDrawdownPercent)))",
+                value: AppTheme.formatPercent(result.maxDrawdownPercent),
+                detail: "\(AppTheme.formatCurrency(result.maxDrawdown)) peak-to-low",
                 valueColor: AppTheme.lossText
             )
-            dividerLine
-            metricRow(
+
+            telemetryTile(
+                label: "Total Wagered",
+                value: AppTheme.formatCurrency(result.totalWagered),
+                detail: "\(AppTheme.formatWholeNumber(result.completedSpins)) spins completed",
+                valueColor: AppTheme.textPrimary
+            )
+
+            telemetryTile(
                 label: "Wins / Losses",
-                value: "\(result.wins) / \(result.losses) (worst streak: \(result.longestLossStreak) losses)",
+                value: "\(result.wins) / \(result.losses)",
+                detail: "Worst skid: \(result.longestLossStreak) losses",
                 valueColor: AppTheme.textPrimary
             )
 
             if result.config.strategy == .martingale {
-                dividerLine
-                metricRow(
-                    label: "Largest Wager / Limit Hits",
-                    value: "\(AppTheme.formatCurrency(result.largestWagerPlaced)) / \(result.tableLimitHits) capped",
+                telemetryTile(
+                    label: "Peak Wager / Caps",
+                    value: AppTheme.formatCurrency(result.largestWagerPlaced),
+                    detail: "\(result.tableLimitHits) table-limit \(result.tableLimitHits == 1 ? "cap" : "caps")",
                     valueColor: result.tableLimitHits > 0 ? AppTheme.lossText : AppTheme.textPrimary
                 )
             }
         }
-        .padding(.horizontal, 14)
-        .background(AppTheme.elevatedSurface)
-        .cornerRadius(AppTheme.CornerRadius.control)
     }
 
-    private var dividerLine: some View {
-        Rectangle()
-            .fill(AppTheme.border.opacity(0.35))
-            .frame(height: 1)
-    }
-
-    private func metricRow(label: String, value: String, valueColor: Color) -> some View {
-        HStack {
+    private func telemetryTile(label: String, value: String, detail: String, valueColor: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(label)
                 .font(.caption)
                 .foregroundColor(AppTheme.textSecondary)
-            Spacer(minLength: 10)
             Text(value)
-                .font(.caption.bold().monospacedDigit())
+                .font(.headline.bold().monospacedDigit())
                 .foregroundColor(valueColor)
-                .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(detail)
+                .font(.caption2.monospacedDigit())
+                .foregroundColor(AppTheme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .padding(.vertical, 10)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.elevatedSurface)
+        .cornerRadius(AppTheme.CornerRadius.control)
         .accessibilityElement(children: .combine)
     }
 
     private func chartQuestionTitle(for result: RouletteSimulationResult) -> String {
-        let spinsText = result.completedSpins.formatted()
+        let spinsText = AppTheme.formatWholeNumber(result.completedSpins)
         return "\(result.config.strategy.displayName) on \(result.config.betColor.displayName): Actual vs. EV over \(spinsText) spins (\(result.config.variant.shortName))"
     }
 
@@ -279,7 +279,7 @@ struct RouletteSimulationLabView: View {
         let edgeText = AppTheme.formatPercent(-result.config.variant.houseEdgePercent, decimals: 2)
         if result.config.strategy == .martingale {
             if result.wentBankrupt {
-                return "A losing streak of \(result.longestLossStreak) spins escalated wagers up to \(AppTheme.formatCurrency(result.largestWagerPlaced)) and wiped out the bankroll on spin \(result.completedSpins). Martingale turns frequent small wins into sudden catastrophic loss."
+                return "A losing streak of \(result.longestLossStreak) spins escalated wagers up to \(AppTheme.formatCurrency(result.largestWagerPlaced)) and wiped out the bankroll on spin \(AppTheme.formatWholeNumber(result.completedSpins)). Martingale turns frequent small wins into sudden catastrophic loss."
             }
             if result.tableLimitHits > 0 {
                 return "Martingale hit the \(AppTheme.formatWholeCurrency(Int(result.config.tableLimit))) table cap \(result.tableLimitHits) \(result.tableLimitHits == 1 ? "time" : "times") during a \(result.longestLossStreak)-spin skid, preventing recovery while still paying the \(edgeText) house edge on \(AppTheme.formatCurrency(result.totalWagered)) wagered."
@@ -288,10 +288,10 @@ struct RouletteSimulationLabView: View {
         }
 
         if result.wentBankrupt {
-            return "Your bankroll ran out after \(result.completedSpins) spins on \(result.config.variant.displayName) (\(edgeText) edge per spin). Every dollar wagered carries the same negative expectation."
+            return "Your bankroll ran out after \(AppTheme.formatWholeNumber(result.completedSpins)) spins on \(result.config.variant.displayName) (\(edgeText) edge per spin). Every dollar wagered carries the same negative expectation."
         }
         if result.netProfit >= 0 {
-            return "You finished ahead (\(AppTheme.formatCurrency(result.netProfit, signed: true))) over \(result.completedSpins) spins thanks to positive variance, while expected value fell to \(AppTheme.formatCurrency(result.expectedFinalBankroll)). Try 1,000 spins to watch the Law of Large Numbers assert itself."
+            return "You finished ahead (\(AppTheme.formatCurrency(result.netProfit, signed: true))) over \(AppTheme.formatWholeNumber(result.completedSpins)) spins thanks to positive variance, while expected value fell to \(AppTheme.formatCurrency(result.expectedFinalBankroll)). Try 1,000 spins to watch the Law of Large Numbers assert itself."
         }
         return "Across \(AppTheme.formatCurrency(result.totalWagered)) total wagered on \(result.config.variant.displayName) (\(edgeText) edge), expected loss was \(AppTheme.formatCurrency(result.expectedNetProfit, signed: true)) and your actual change was \(AppTheme.formatCurrency(result.netProfit, signed: true))."
     }
@@ -303,42 +303,5 @@ struct RouletteSimulationLabView: View {
                 .foregroundColor(AppTheme.textSecondary)
             content()
         }
-    }
-
-    private func optionButton(
-        title: String,
-        subtitle: String? = nil,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                HStack(spacing: 4) {
-                    if isSelected {
-                        Image(systemName: "checkmark")
-                            .font(.caption2.bold())
-                            .accessibilityHidden(true)
-                    }
-                    Text(title)
-                        .font(.caption.bold().monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption2.monospacedDigit())
-                }
-            }
-            .foregroundColor(isSelected ? AppTheme.canvas : AppTheme.textPrimary)
-            .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
-            .background(isSelected ? AppTheme.amber : AppTheme.elevatedSurface)
-            .cornerRadius(AppTheme.CornerRadius.control)
-            .overlay(
-                RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                    .stroke(isSelected ? AppTheme.amber : AppTheme.border, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

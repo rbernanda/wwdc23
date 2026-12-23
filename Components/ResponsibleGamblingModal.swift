@@ -7,7 +7,7 @@ struct ResponsibleGamblingModal: View {
         VStack(spacing: 16) {
             HStack {
                 Text("Responsible Gambling")
-                    .font(.title2.bold())
+                    .font(AppTheme.Typography.editorialTitle(.title2))
                     .foregroundColor(AppTheme.textPrimary)
 
                 Spacer()
@@ -22,13 +22,19 @@ struct ResponsibleGamblingModal: View {
                             width: AppTheme.Layout.minimumTapTarget,
                             height: AppTheme.Layout.minimumTapTarget
                         )
-                        .background(AppTheme.elevatedSurface)
+                        .background(AppTheme.surface)
                         .cornerRadius(AppTheme.CornerRadius.control)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                                .stroke(AppTheme.hairline, lineWidth: 1)
+                        )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DeskPressButtonStyle())
                 .accessibilityLabel("Close Responsible Gambling")
                 .keyboardShortcut(.cancelAction)
             }
+
+            BrassLedgerRule(highlightWidth: 48)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -58,35 +64,33 @@ struct ResponsibleGamblingModal: View {
                         ]
                     )
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Need support?")
-                            .font(.headline)
-                            .foregroundColor(AppTheme.amber)
+                    LedgerSurface(background: AppTheme.surface, borderColor: AppTheme.brass.opacity(0.45), padding: 16) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Need support?")
+                                .font(AppTheme.Typography.editorialHeadline(.headline))
+                                .foregroundColor(AppTheme.brass)
 
-                        Text("If gambling stops feeling like entertainment or causes financial stress, confidential help is available:")
-                            .font(.subheadline)
-                            .foregroundColor(AppTheme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            Text("If gambling stops feeling like entertainment or causes financial stress, confidential help is available:")
+                                .font(.subheadline)
+                                .foregroundColor(AppTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
 
-                        Text("US Helpline (NCPG): 1-800-522-4700 or ncpgambling.org")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundColor(AppTheme.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            Text("US Helpline (NCPG): 1-800-522-4700 or ncpgambling.org")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundColor(AppTheme.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
 
-                        Text("UK Support (GamCare): gamcare.org.uk")
-                            .font(.subheadline)
-                            .foregroundColor(AppTheme.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            Text("UK Support (GamCare): gamcare.org.uk")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundColor(AppTheme.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
 
-                        Text("Outside the US or UK, contact your local public health or gambling support helpline.")
-                            .font(.footnote)
-                            .foregroundColor(AppTheme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            Text("Outside the US or UK, contact your local public health or gambling support helpline.")
+                                .font(.footnote)
+                                .foregroundColor(AppTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppTheme.surface)
-                    .cornerRadius(AppTheme.CornerRadius.card)
                 }
                 .padding(.vertical, 4)
             }
@@ -101,7 +105,7 @@ struct ResponsibleGamblingModal: View {
                     .background(AppTheme.emerald)
                     .cornerRadius(AppTheme.CornerRadius.control)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DeskPressButtonStyle())
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -111,12 +115,13 @@ struct ResponsibleGamblingModal: View {
     private func sectionBlock(title: String, lines: [String]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.headline)
+                .font(AppTheme.Typography.editorialHeadline(.headline))
                 .foregroundColor(AppTheme.textPrimary)
 
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.subheadline)
+                    .lineSpacing(3)
                     .foregroundColor(AppTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -1,36 +1,87 @@
 import SwiftUI
 
 enum AppTheme {
-    // Core casino-night palette verified against WCAG AA contrast ratios.
-    static let canvas = Color(hex: 0x060D2C)
-    static let surface = Color(hex: 0x121937)
-    static let elevatedSurface = Color(hex: 0x1E2749)
-    static let wheelBlack = Color(hex: 0x0B122E)
+    // Editorial Casino Desk palette verified against WCAG AA contrast ratios.
+    static let canvas = Color(hex: 0x0A0F14)
+    static let surface = Color(hex: 0x121A22)
+    static let elevatedSurface = Color(hex: 0x1A2530)
+    static let feltSurface = Color(hex: 0x0F211E)
+    static let wheelBlack = Color(hex: 0x14191F)
 
-    static let textPrimary = Color.white
-    static let textSecondary = Color(hex: 0xB8C0D9)
-    static let border = Color(hex: 0x6E7899)
+    static let textPrimary = Color(hex: 0xF4EFE6)
+    static let textSecondary = Color(hex: 0xB6C0CB)
+    static let hairline = Color(hex: 0x2B3947)
+    static let border = Color(hex: 0x7B8A99)
 
-    static let crimson = Color(hex: 0xCF0031)
-    static let lossText = Color(hex: 0xFF6B81)
-    static let emerald = Color(hex: 0x22C39E)
-    static let amber = Color(hex: 0xF9A307)
+    // Core semantic signals + one deliberate brushed-brass accent.
+    static let crimson = Color(hex: 0xB82032)
+    static let lossText = Color(hex: 0xFF7D8C)
+    static let emerald = Color(hex: 0x2EC49A)
+    static let amber = Color(hex: 0xE4B65B)
+    static let brass = amber
+    static let brassDeep = Color(hex: 0x9C7228)
+    static let brassHighlight = Color(hex: 0xF5D996)
+
+    // Roulette wheel wood and ivory material tones.
+    static let mahoganyRim = Color(hex: 0x3D1E16)
+    static let mahoganyDeep = Color(hex: 0x210F0A)
+    static let ivoryBall = Color(hex: 0xF8F4EC)
 
     enum CornerRadius {
         static let control: CGFloat = 8
-        static let card: CGFloat = 12
-        static let modal: CGFloat = 16
+        static let card: CGFloat = 14
+        static let modal: CGFloat = 18
     }
 
     enum Layout {
-        static let wideBreakpoint: CGFloat = 700
-        static let readableMaxWidth: CGFloat = 680
+        static let mediumBreakpoint: CGFloat = 600
+        static let wideBreakpoint: CGFloat = 860
+        static let readableMaxWidth: CGFloat = 720
+        static let maxWorkbenchWidth: CGFloat = 1140
         static let minimumTapTarget: CGFloat = 44
+    }
+
+    enum Typography {
+        static func display(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
+            .system(size: size, weight: weight, design: .serif)
+        }
+
+        static func editorialTitle(_ style: Font.TextStyle = .largeTitle) -> Font {
+            .system(style, design: .serif).weight(.bold)
+        }
+
+        static func editorialHeadline(_ style: Font.TextStyle = .title2) -> Font {
+            .system(style, design: .serif).weight(.bold)
+        }
+    }
+
+    private static let wholeNumberFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 0
+        formatter.usesGroupingSeparator = true
+        return formatter
+    }()
+
+    private static let currencyMagnitudeFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        formatter.usesGroupingSeparator = true
+        return formatter
+    }()
+
+    static func formatWholeNumber(_ value: Int) -> String {
+        wholeNumberFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 
     static func formatCurrency(_ amount: Double, signed: Bool = false) -> String {
         let normalized = abs(amount) < 0.005 ? 0.0 : amount
-        let magnitude = String(format: "%.2f", abs(normalized))
+        let magnitude = currencyMagnitudeFormatter.string(from: NSNumber(value: abs(normalized)))
+            ?? String(format: "%.2f", abs(normalized))
         if normalized < 0 {
             return "-$\(magnitude)"
         }
@@ -41,7 +92,7 @@ enum AppTheme {
     }
 
     static func formatWholeCurrency(_ amount: Int, signed: Bool = false) -> String {
-        let formattedMagnitude = abs(amount).formatted()
+        let formattedMagnitude = formatWholeNumber(abs(amount))
         if amount < 0 {
             return "-$\(formattedMagnitude)"
         }

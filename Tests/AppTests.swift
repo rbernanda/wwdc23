@@ -65,9 +65,12 @@ struct AppTestsMain {
             try expectEqual(AppTheme.formatCurrency(12.5, signed: true), "+$12.50")
             try expectEqual(AppTheme.formatCurrency(-5.0, signed: true), "-$5.00")
             try expectEqual(AppTheme.formatCurrency(-0.001, signed: true), "$0.00")
+            try expectEqual(AppTheme.formatCurrency(1161.49), "$1,161.49")
             try expectEqual(AppTheme.formatWholeCurrency(100, signed: true), "+$100")
+            try expectEqual(AppTheme.formatWholeCurrency(1000), "$1,000")
             try expectEqual(AppTheme.formatWholeCurrency(-20, signed: true), "-$20")
             try expectEqual(AppTheme.formatWholeCurrency(0, signed: true), "$0")
+            try expectEqual(AppTheme.formatWholeNumber(1000), "1,000")
             try expectEqual(AppTheme.formatPercent(5.556, decimals: 1, signed: true), "+5.6%")
             try expectEqual(AppTheme.formatPercent(-2.63, decimals: 1, signed: true), "-2.6%")
             try expectEqual(AppTheme.formatPercent(-0.01, decimals: 1, signed: true), "0.0%")
@@ -685,8 +688,17 @@ struct AppTestsMain {
             vm.next()
             try expectEqual(vm.step, vm.slides.count - 1)
 
+            vm.goTo(step: 2)
+            try expectEqual(vm.step, 2)
+            vm.goTo(step: -1)
+            try expectEqual(vm.step, 2)
+            vm.goTo(step: 99)
+            try expectEqual(vm.step, 2)
+
             try expect(vm.slides[4].showsCalculator, "Slide index 4 should embed calculator")
             for slide in vm.slides {
+                try expect(!slide.headline.contains("\u{2014}"), "Slide headline must not contain em dashes")
+                try expect(!slide.chapterLabel.contains("\u{2014}"), "Slide chapter label must not contain em dashes")
                 for paragraph in slide.paragraphs {
                     try expect(!paragraph.contains("\u{2014}"), "Slide copy must not contain em dashes")
                 }
