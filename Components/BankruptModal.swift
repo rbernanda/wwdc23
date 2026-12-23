@@ -20,7 +20,7 @@ struct BankruptModal: View {
         VStack(spacing: 20) {
             HStack {
                 Text(isBankrupt ? "Your balance reached $0" : "Session Summary")
-                    .font(.title2.bold())
+                    .font(AppTheme.Typography.editorialTitle(.title2))
                     .foregroundColor(AppTheme.textPrimary)
 
                 Spacer()
@@ -35,13 +35,19 @@ struct BankruptModal: View {
                             width: AppTheme.Layout.minimumTapTarget,
                             height: AppTheme.Layout.minimumTapTarget
                         )
-                        .background(AppTheme.elevatedSurface)
+                        .background(AppTheme.surface)
                         .cornerRadius(AppTheme.CornerRadius.control)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                                .stroke(AppTheme.hairline, lineWidth: 1)
+                        )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DeskPressButtonStyle())
                 .accessibilityLabel("Close session summary")
                 .keyboardShortcut(.cancelAction)
             }
+
+            BrassLedgerRule(highlightWidth: 48)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -64,6 +70,7 @@ struct BankruptModal: View {
 
                         Text(mathTakeaway)
                             .font(.subheadline)
+                            .lineSpacing(3)
                             .foregroundColor(AppTheme.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(14)
@@ -87,7 +94,7 @@ struct BankruptModal: View {
                             .background(AppTheme.emerald)
                             .cornerRadius(AppTheme.CornerRadius.control)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(DeskPressButtonStyle())
                 }
 
                 Button {
@@ -104,7 +111,7 @@ struct BankruptModal: View {
                                 .stroke(AppTheme.border, lineWidth: 1)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DeskPressButtonStyle())
             }
         }
         .padding(24)
@@ -145,18 +152,22 @@ struct BankruptModal: View {
                 metricRow(
                     label: "Longest Color Streak",
                     value: "\(longest.length) \(longest.color.displayName) in a row",
-                    valueColor: AppTheme.amber
+                    valueColor: AppTheme.brass
                 )
             }
         }
         .padding(.horizontal, 16)
         .background(AppTheme.surface)
         .cornerRadius(AppTheme.CornerRadius.card)
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.card)
+                .stroke(AppTheme.hairline, lineWidth: 1)
+        )
     }
 
     private var dividerLine: some View {
         Rectangle()
-            .fill(AppTheme.border.opacity(0.35))
+            .fill(AppTheme.hairline)
             .frame(height: 1)
     }
 
@@ -176,12 +187,8 @@ struct BankruptModal: View {
     }
 
     private var actualResultColor: Color {
-        if stats.actualNetProfit > 0 {
-            return AppTheme.emerald
-        }
-        if stats.actualNetProfit < 0 {
-            return AppTheme.lossText
-        }
+        if stats.actualNetProfit > 0 { return AppTheme.emerald }
+        if stats.actualNetProfit < 0 { return AppTheme.lossText }
         return AppTheme.textPrimary
     }
 

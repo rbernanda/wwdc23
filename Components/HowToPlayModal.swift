@@ -21,33 +21,33 @@ struct HowToPlayModal: View {
     private let steps: [InstructionStep] = [
         InstructionStep(
             id: 1,
-            text: "Check your current balance and live Expected Value in the Table Stats panel.",
+            text: "Check your current Table Bankroll and live Expected Value before spinning.",
             previewKind: .stats,
-            previewDescription: "Example Table Stats readout showing $100 balance and -$1.05 expected value on a $20 wager"
+            previewDescription: "Example Table Bankroll readout showing $100 balance and -$1.05 expected value on a $20 wager"
         ),
         InstructionStep(
             id: 2,
-            text: "Use quick chips (+$5, +$10, +$25, Max) or type an amount in the Bet amount field.",
+            text: "Tap the circular casino chips (+$5, +$10, +$25, Max) or type an amount in the Bet amount field.",
             previewKind: .betAmount,
             previewDescription: "Example Bet amount input with $20 entered beside the Spin button"
         ),
         InstructionStep(
             id: 3,
-            text: "Tap Red, Black, or Green to place chips on one or more colors, switch wheel variants above the wheel if you want to compare house edges, then tap Spin.",
+            text: "Tap Red, Black, or Green to stack chips on the table felt, switch wheel variants above the wheel to compare house edges, then tap Spin.",
             previewKind: .colorButtons,
-            previewDescription: "Example color bet tiles for Red 2x, Black 2x, and Green 18x"
+            previewDescription: "Example color bet pads for Red 2x, Black 2x, and Green 18x"
         ),
         InstructionStep(
             id: 4,
-            text: "After spinning, use Rebet or 2x to repeat a wager quickly, Clear to remove table bets, or Restart to reset your balance back to $100.",
+            text: "After spinning, use Rebet or 2x Wager to repeat a bet quickly, Clear to pull chips off the felt, or Restart to reset your bankroll to $100.",
             previewKind: .clearRestart,
             previewDescription: "Example Clear and Restart controls"
         ),
         InstructionStep(
             id: 5,
-            text: "Track every landed pocket and net profit or loss in Bet History.",
+            text: "Follow recent landed pockets on the bead road marquee and inspect every spin in the Spin Ledger.",
             previewKind: .betHistory,
-            previewDescription: "Example Bet History rows showing Red #7 win +$20 and Black #4 loss -$20"
+            previewDescription: "Example Spin Ledger rows showing Red 7 win +$20 and Black 4 loss -$20"
         )
     ]
 
@@ -55,7 +55,7 @@ struct HowToPlayModal: View {
         VStack(spacing: 16) {
             HStack {
                 Text("How to Play")
-                    .font(.title2.bold())
+                    .font(AppTheme.Typography.editorialTitle(.title2))
                     .foregroundColor(AppTheme.textPrimary)
 
                 Spacer()
@@ -70,13 +70,19 @@ struct HowToPlayModal: View {
                             width: AppTheme.Layout.minimumTapTarget,
                             height: AppTheme.Layout.minimumTapTarget
                         )
-                        .background(AppTheme.elevatedSurface)
+                        .background(AppTheme.surface)
                         .cornerRadius(AppTheme.CornerRadius.control)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                                .stroke(AppTheme.hairline, lineWidth: 1)
+                        )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DeskPressButtonStyle())
                 .accessibilityLabel("Close How to Play")
                 .keyboardShortcut(.cancelAction)
             }
+
+            BrassLedgerRule(highlightWidth: 48)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -88,7 +94,7 @@ struct HowToPlayModal: View {
                                 .fixedSize(horizontal: false, vertical: true)
 
                             stepPreview(for: step.previewKind)
-                                .frame(maxWidth: 320, alignment: .leading)
+                                .frame(maxWidth: 340, alignment: .leading)
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel(step.previewDescription)
                         }
@@ -101,14 +107,14 @@ struct HowToPlayModal: View {
             Button {
                 dismiss()
             } label: {
-                Text("Start Playing")
+                Text("Enter the Table")
                     .font(.headline)
                     .foregroundColor(AppTheme.canvas)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(AppTheme.emerald)
                     .cornerRadius(AppTheme.CornerRadius.control)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(DeskPressButtonStyle())
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,35 +125,36 @@ struct HowToPlayModal: View {
     private func stepPreview(for kind: PreviewKind) -> some View {
         switch kind {
         case .stats:
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Balance")
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Table Bankroll")
+                        .font(.caption2)
                         .foregroundColor(AppTheme.textSecondary)
-                    Spacer()
                     Text("$100")
-                        .bold()
+                        .font(AppTheme.Typography.display(22, weight: .bold).monospacedDigit())
                         .foregroundColor(AppTheme.textPrimary)
                 }
-                HStack {
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
                     Text("Expected Value")
+                        .font(.caption2)
                         .foregroundColor(AppTheme.textSecondary)
-                    Spacer()
                     Text("-$1.05")
-                        .bold()
+                        .font(.headline.monospacedDigit())
                         .foregroundColor(AppTheme.lossText)
                 }
             }
-            .font(.subheadline.monospacedDigit())
             .padding(12)
             .background(AppTheme.surface)
             .cornerRadius(AppTheme.CornerRadius.control)
+            .overlay(RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control).stroke(AppTheme.hairline, lineWidth: 1))
 
         case .betAmount:
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Text("$")
                         .font(.subheadline.bold())
-                        .foregroundColor(AppTheme.amber)
+                        .foregroundColor(AppTheme.brass)
                     Text("20")
                         .font(.subheadline.monospacedDigit())
                         .foregroundColor(AppTheme.textPrimary)
@@ -155,11 +162,11 @@ struct HowToPlayModal: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 38)
-                .background(AppTheme.elevatedSurface)
+                .background(AppTheme.canvas)
                 .cornerRadius(AppTheme.CornerRadius.control)
                 .overlay(
                     RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                        .stroke(AppTheme.amber, lineWidth: 1.5)
+                        .stroke(AppTheme.brass, lineWidth: 1.5)
                 )
 
                 Text("Spin")
@@ -173,6 +180,7 @@ struct HowToPlayModal: View {
             .padding(12)
             .background(AppTheme.surface)
             .cornerRadius(AppTheme.CornerRadius.control)
+            .overlay(RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control).stroke(AppTheme.hairline, lineWidth: 1))
 
         case .colorButtons:
             HStack(spacing: 8) {
@@ -183,6 +191,7 @@ struct HowToPlayModal: View {
             .padding(12)
             .background(AppTheme.surface)
             .cornerRadius(AppTheme.CornerRadius.control)
+            .overlay(RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control).stroke(AppTheme.hairline, lineWidth: 1))
 
         case .clearRestart:
             HStack(spacing: 8) {
@@ -194,7 +203,7 @@ struct HowToPlayModal: View {
                     .cornerRadius(AppTheme.CornerRadius.control)
                     .overlay(
                         RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                            .stroke(AppTheme.border, lineWidth: 1)
+                            .stroke(AppTheme.hairline, lineWidth: 1)
                     )
 
                 Label("Restart", systemImage: "arrow.counterclockwise")
@@ -205,53 +214,63 @@ struct HowToPlayModal: View {
                     .cornerRadius(AppTheme.CornerRadius.control)
                     .overlay(
                         RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                            .stroke(AppTheme.border, lineWidth: 1)
+                            .stroke(AppTheme.hairline, lineWidth: 1)
                     )
             }
             .padding(12)
             .background(AppTheme.surface)
             .cornerRadius(AppTheme.CornerRadius.control)
+            .overlay(RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control).stroke(AppTheme.hairline, lineWidth: 1))
 
         case .betHistory:
             VStack(spacing: 6) {
-                miniHistoryRow(dotColor: AppTheme.crimson, title: "Red #7", result: "Win +$20", resultColor: AppTheme.emerald)
-                miniHistoryRow(dotColor: AppTheme.wheelBlack, title: "Black #4", result: "Loss -$20", resultColor: AppTheme.lossText)
+                miniHistoryRow(dotColor: AppTheme.crimson, pocket: "7", title: "Red 7", result: "Win +$20", resultColor: AppTheme.emerald)
+                miniHistoryRow(dotColor: AppTheme.wheelBlack, pocket: "4", title: "Black 4", result: "Loss -$20", resultColor: AppTheme.lossText)
             }
             .padding(12)
             .background(AppTheme.surface)
             .cornerRadius(AppTheme.CornerRadius.control)
+            .overlay(RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control).stroke(AppTheme.hairline, lineWidth: 1))
         }
     }
 
     private func miniColorTile(color: RouletteColor, amount: String) -> some View {
-        VStack(spacing: 4) {
-            Text(amount)
-                .font(.caption.bold().monospacedDigit())
-                .foregroundColor(amount == "$0" ? AppTheme.textSecondary : AppTheme.textPrimary)
-
-            VStack(spacing: 1) {
+        let hasWager = amount != "$0"
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
                 Text(color.payoutLabel)
-                    .font(.subheadline.bold().monospacedDigit())
-                Text(color.displayName)
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.bold().monospacedDigit())
+                Spacer()
+                Text(amount)
+                    .font(.caption2.bold().monospacedDigit())
+                    .foregroundColor(hasWager ? AppTheme.canvas : color.buttonForegroundColor)
+                    .padding(.horizontal, hasWager ? 5 : 0)
+                    .padding(.vertical, hasWager ? 1 : 0)
+                    .background(hasWager ? AppTheme.brass : Color.clear)
+                    .cornerRadius(6)
             }
-            .foregroundColor(color.buttonForegroundColor)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(color.buttonFillColor)
-            .cornerRadius(AppTheme.CornerRadius.control)
-            .overlay(
-                RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                    .stroke(color == .black ? AppTheme.border : Color.clear, lineWidth: 1)
-            )
+            Text(color.displayName)
+                .font(.caption2.weight(.semibold))
         }
+        .foregroundColor(color.buttonForegroundColor)
+        .padding(8)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .background(color.buttonFillColor)
+        .cornerRadius(AppTheme.CornerRadius.control)
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                .stroke(hasWager ? AppTheme.brass : (color == .black ? AppTheme.border : Color.clear), lineWidth: 1)
+        )
     }
 
-    private func miniHistoryRow(dotColor: Color, title: String, result: String, resultColor: Color) -> some View {
+    private func miniHistoryRow(dotColor: Color, pocket: String, title: String, result: String, resultColor: Color) -> some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 10, height: 10)
-                .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
+            Text(pocket)
+                .font(.caption2.bold().monospacedDigit())
+                .foregroundColor(AppTheme.textPrimary)
+                .frame(width: 22, height: 18)
+                .background(dotColor)
+                .cornerRadius(4)
             Text(title)
                 .font(.caption.weight(.medium))
                 .foregroundColor(AppTheme.textPrimary)
@@ -262,7 +281,7 @@ struct HowToPlayModal: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
-        .background(AppTheme.elevatedSurface)
+        .background(AppTheme.canvas)
         .cornerRadius(AppTheme.CornerRadius.control)
     }
 }

@@ -6,9 +6,12 @@ struct BankrollChartView: View {
     let startingBankroll: Double
     let xAxisLabel: String
     let animationTrigger: Int
+    var isInteractive: Bool = true
+    var compactHeight: CGFloat = 220
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var revealProgress: CGFloat = 1.0
+    @State private var scrubbedPoint: SimulationPoint? = nil
 
     var body: some View {
         let sampled = Self.downsample(points, maxBuckets: 120)
@@ -19,14 +22,26 @@ struct BankrollChartView: View {
         let actualColor = finalActual >= startingBankroll ? AppTheme.emerald : AppTheme.lossText
 
         VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.headline)
-                .foregroundColor(AppTheme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(AppTheme.Typography.editorialHeadline(.headline))
+                    .foregroundColor(AppTheme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 16) {
-                legendItem(color: actualColor, isDashed: false, label: "Actual bankroll")
-                legendItem(color: AppTheme.amber, isDashed: true, label: "Expected value")
+                if let inspected = scrubbedPoint {
+                    scrubReadoutBar(for: inspected, actualColor: actualColor)
+                } else {
+                    HStack(spacing: 16) {
+                        legendItem(color: actualColor, isDashed: false, label: "Actual bankroll")
+                        legendItem(color: AppTheme.brass, isDashed: true, label: "Expected value")
+                        if isInteractive && sampled.count >= 2 {
+                            Spacer()
+                            Text("Drag chart to inspect")
+                                .font(.caption2)
+                                .foregroundColor(AppTheme.textSecondary)
+                        }
+                    }
+                }
             }
 
             HStack(alignment: .center, spacing: 8) {
@@ -34,32 +49,50 @@ struct BankrollChartView: View {
                     Text(Self.compactCurrency(bounds.max))
                     Spacer()
                     Text(Self.compactCurrency(startingBankroll))
-                        .foregroundColor(AppTheme.amber)
+                        .foregroundColor(AppTheme.brass)
                     Spacer()
                     Text(Self.compactCurrency(bounds.min))
                 }
                 .font(.caption2.monospacedDigit())
                 .foregroundColor(AppTheme.textSecondary)
-                .frame(width: 58, height: 190, alignment: .trailing)
+                .frame(width: 58, height: compactHeight, alignment: .trailing)
 
                 GeometryReader { geo in
                     let size = geo.size
                     let startY = Self.yCoordinate(for: startingBankroll, bounds: bounds, height: size.height)
+                    let maxStep = max(Double(sampled.last?.step ?? 1), 1.0)
 
                     ZStack {
                         RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                            .fill(AppTheme.elevatedSurface)
+                            .fill(AppTheme.canvas)
 
+                        // Subtle horizontal reference guides
                         Path { path in
                             path.move(to: CGPoint(x: 0, y: startY))
                             path.addLine(to: CGPoint(x: size.width, y: startY))
                         }
                         .stroke(
-                            AppTheme.border.opacity(0.65),
+                            AppTheme.brass.opacity(0.45),
                             style: StrokeStyle(lineWidth: 1, dash: [3, 4])
                         )
 
                         if sampled.count >= 2 {
+                            // Subtle directional area fill under actual bankroll path
+                            areaPath(
+                                for: sampled,
+                                keyPath: \.actualBankroll,
+                                bounds: bounds,
+                                size: size
+                            )
+                            .fill(
+                                LinearGradient(
+                                    colors: [actualColor.opacity(0.22), actualColor.opacity(0.0)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .opacity(reduceMotion ? 1.0 : Double(revealProgress))
+
                             linePath(
                                 for: sampled,
                                 keyPath: \.expectedBankroll,
@@ -68,8 +101,8 @@ struct BankrollChartView: View {
                             )
                             .trim(from: 0, to: reduceMotion ? 1.0 : revealProgress)
                             .stroke(
-                                AppTheme.amber,
-                                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: [6, 4])
+                                AppTheme.brass,
+                                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round, dash: [6, 4])
                             )
 
                             linePath(
@@ -81,24 +114,74 @@ struct BankrollChartView: View {
                             .trim(from: 0, to: reduceMotion ? 1.0 : revealProgress)
                             .stroke(
                                 actualColor,
-                                style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)
+                                style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
                             )
+
+                            if let last = sampled.last, scrubbedPoint == nil {
+                                let endX = (Double(last.step) / maxStep) * size.width
+                                let endY = Self.yCoordinate(for: last.actualBankroll, bounds: bounds, height: size.height)
+                                Circle()
+                                    .fill(actualColor)
+                                    .overlay(Circle().stroke(AppTheme.canvas, lineWidth: 2))
+                                    .frame(width: 9, height: 9)
+                                    .position(x: endX, y: endY)
+                                    .opacity(reduceMotion || revealProgress >= 0.98 ? 1.0 : 0.0)
+                            }
+
+                            if let inspected = scrubbedPoint {
+                                let xPos = (Double(inspected.step) / maxStep) * size.width
+                                let actualY = Self.yCoordinate(for: inspected.actualBankroll, bounds: bounds, height: size.height)
+                                let expectedY = Self.yCoordinate(for: inspected.expectedBankroll, bounds: bounds, height: size.height)
+
+                                Path { path in
+                                    path.move(to: CGPoint(x: xPos, y: 0))
+                                    path.addLine(to: CGPoint(x: xPos, y: size.height))
+                                }
+                                .stroke(AppTheme.border.opacity(0.85), lineWidth: 1)
+
+                                Circle()
+                                    .fill(AppTheme.brass)
+                                    .overlay(Circle().stroke(AppTheme.canvas, lineWidth: 1.5))
+                                    .frame(width: 8, height: 8)
+                                    .position(x: xPos, y: expectedY)
+
+                                Circle()
+                                    .fill(actualColor)
+                                    .overlay(Circle().stroke(AppTheme.canvas, lineWidth: 2))
+                                    .frame(width: 11, height: 11)
+                                    .position(x: xPos, y: actualY)
+                            }
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control))
                     .overlay(
                         RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                            .stroke(AppTheme.border.opacity(0.5), lineWidth: 1)
+                            .stroke(AppTheme.hairline, lineWidth: 1)
+                    )
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard isInteractive, !sampled.isEmpty, size.width > 0 else { return }
+                                let ratio = min(max(value.location.x / size.width, 0), 1)
+                                let targetStep = ratio * maxStep
+                                if let nearest = sampled.min(by: { abs(Double($0.step) - targetStep) < abs(Double($1.step) - targetStep) }) {
+                                    scrubbedPoint = nearest
+                                }
+                            }
+                            .onEnded { _ in
+                                scrubbedPoint = nil
+                            }
                     )
                 }
-                .frame(height: 190)
+                .frame(height: compactHeight)
             }
 
             HStack {
                 Spacer().frame(width: 66)
                 Text("0")
                 Spacer()
-                Text("\(totalSteps) \(xAxisLabel)")
+                Text("\(AppTheme.formatWholeNumber(totalSteps)) \(xAxisLabel)")
             }
             .font(.caption2.monospacedDigit())
             .foregroundColor(AppTheme.textSecondary)
@@ -112,8 +195,38 @@ struct BankrollChartView: View {
             triggerRevealAnimation()
         }
         .onChange(of: animationTrigger) { _ in
+            scrubbedPoint = nil
             triggerRevealAnimation()
         }
+    }
+
+    private func scrubReadoutBar(for point: SimulationPoint, actualColor: Color) -> some View {
+        let singular = xAxisLabel.hasSuffix("s") ? String(xAxisLabel.dropLast()) : xAxisLabel
+        let delta = point.actualBankroll - point.expectedBankroll
+
+        return HStack(spacing: 12) {
+            Text("\(singular) \(AppTheme.formatWholeNumber(point.step))")
+                .font(.caption.bold().monospacedDigit())
+                .foregroundColor(AppTheme.textPrimary)
+
+            Text("Actual \(AppTheme.formatCurrency(point.actualBankroll))")
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundColor(actualColor)
+
+            Text("EV \(AppTheme.formatCurrency(point.expectedBankroll))")
+                .font(.caption.monospacedDigit())
+                .foregroundColor(AppTheme.brass)
+
+            Spacer(minLength: 0)
+
+            Text("Diff \(AppTheme.formatCurrency(delta, signed: true))")
+                .font(.caption.monospacedDigit())
+                .foregroundColor(delta >= 0 ? AppTheme.emerald : AppTheme.lossText)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(AppTheme.elevatedSurface)
+        .cornerRadius(AppTheme.CornerRadius.control - 2)
     }
 
     private func triggerRevealAnimation() {
@@ -136,8 +249,8 @@ struct BankrollChartView: View {
             .stroke(
                 color,
                 style: isDashed
-                    ? StrokeStyle(lineWidth: 2, dash: [4, 3])
-                    : StrokeStyle(lineWidth: 2.5, lineCap: .round)
+                    ? StrokeStyle(lineWidth: 1.8, dash: [4, 3])
+                    : StrokeStyle(lineWidth: 2.4, lineCap: .round)
             )
             .frame(width: 18, height: 8)
             .accessibilityHidden(true)
@@ -168,8 +281,26 @@ struct BankrollChartView: View {
         }
     }
 
+    private func areaPath(
+        for points: [SimulationPoint],
+        keyPath: KeyPath<SimulationPoint, Double>,
+        bounds: (min: Double, max: Double),
+        size: CGSize
+    ) -> Path {
+        let maxStep = max(Double(points.last?.step ?? 1), 1.0)
+        var path = linePath(for: points, keyPath: keyPath, bounds: bounds, size: size)
+        if let last = points.last, let first = points.first {
+            let lastX = (Double(last.step) / maxStep) * size.width
+            let firstX = (Double(first.step) / maxStep) * size.width
+            path.addLine(to: CGPoint(x: lastX, y: size.height))
+            path.addLine(to: CGPoint(x: firstX, y: size.height))
+            path.closeSubpath()
+        }
+        return path
+    }
+
     private static func yCoordinate(for value: Double, bounds: (min: Double, max: Double), height: CGFloat) -> CGFloat {
-        let padding: CGFloat = 12
+        let padding: CGFloat = 14
         let usableHeight = max(height - (padding * 2), 1)
         let span = max(bounds.max - bounds.min, 1.0)
         let normalized = (value - bounds.min) / span
@@ -233,6 +364,6 @@ struct BankrollChartView: View {
         if absVal >= 10_000 {
             return "\(sign)$\(String(format: "%.0fk", absVal / 1000.0))"
         }
-        return "\(sign)$\(Int(absVal.rounded()).formatted())"
+        return "\(sign)$\(AppTheme.formatWholeNumber(Int(absVal.rounded())))"
     }
 }
