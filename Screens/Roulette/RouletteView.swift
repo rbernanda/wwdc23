@@ -1,265 +1,364 @@
-//
-//  RouletteView.swift
-//  wwdc-2023
-//
-//  Created by Roli Bernanda on 12/04/23.
-//
-
 import SwiftUI
-import Foundation
 
 struct RouletteView: View {
-    
-    // Bet State
-    @StateObject var state = RouletteViewModel.shared
-    
-    private func bankruptcyView() -> some View {
-        Group {
-            if state.bankrupt {
-                Text("Bankrupt")
-                    .font(.largeTitle)
-                    .foregroundColor(.red)
-            } else {
-                EmptyView()
-            }
-        }
-        
-    }
-    
-    private func betButtonsView() -> some View {
-        HStack {
-            BetButton(betAmount: state.redBet.formatted(),
-                      betAction: { state.onBet(.RED) },
-                      backgroundColor: .primaryColor, betPayout: "2x")
-            
-            BetButton(betAmount: state.blackBet.formatted(),
-                      betAction: { state.onBet(.BLACK) },
-                      backgroundColor: .lightBlack, betPayout: "2x")
-            
-            BetButton(betAmount: state.greenBet.formatted(),
-                      betAction: { state.onBet(.GREEN) },
-                      backgroundColor: .lightGreen, betPayout: "18x")
-        }
-    }
-    
-    private func bettingAreaView() -> some View {
-        VStack(spacing: 8) {
-            HStack {
-                Spacer()
-                Button(action: {
-                    state.isHowToPlayVisible = true
-                }) {
-                    Image(systemName: "questionmark.bubble")
-                        .foregroundColor(.borderColor)
-                        .font(.system(size: 28, weight: .thin))
-                }
-            }
-            
-            HStack {
-                Text("Balance")
-                Spacer()
-                Text("$ \(state.balance.formatted())")
-            }
-            
-            HStack {
-                Text("Value Bet")
-                Spacer()
-                Text("$ \(String(format: "%.2f", state.valueBet))").foregroundColor(.primaryColor)
-            }
-            
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-        .font(.system(size: 24, weight: .thin))
-    }
-    
-    private func betAmountView() -> some View {
-        ZStack {
-            HStack {
-                Text("$").foregroundColor(.yellow)
-                TextField("Bet Amount", text: $state.betAmount)
-                    .keyboardType(.numberPad)
-                    .onChange(of: state.betAmount) { value in
-                        let intBalance = Int(state.balance)
-                        
-                        if state.totalBets == intBalance || state.bankrupt {
-                            state.betAmount = ""
-                            return
-                        }
-                        
-                        let filtered = value.filter {
-                            "0123456789".contains($0)
-                        }
-                        
-                        if filtered != value {
-                            state.betAmount = filtered
-                        }
-                        
-                        let intFiltered = Int(filtered) ?? 0
-                        
-                        let totatCurrentBet = intFiltered + state.totalBets
-                        
-                        if state.totalBets > intBalance {
-                            state.blackBet = 0
-                            state.redBet = 0
-                            state.greenBet = 0
-                        } else if totatCurrentBet > intBalance {
-                            state.betAmount = String(intBalance - state.totalBets)
-                        }
-                        
-                    }
-                    .disabled(state.bankrupt)
-            }
-            .padding()
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.white, lineWidth: 0.5)
-        )
-        .cornerRadius(8)
-    }
-    
-    private func gameControlsView() -> some View {
-        VStack() {
-            HStack(spacing: 8) {
-                betAmountView()
-                Button(action: {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        state.spinWheel()
-                    }
-                }, label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "circle.circle")
-                            .foregroundColor(.white)
-                        Text("Spin")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                    }
-                    .padding()
-                    
-                })
-                .frame(width: UIScreen.main.bounds.width * 0.3 * 0.25)
-                .background(Color.primaryColor)
-                .opacity(state.disabledButton ? 0.5 : 1)
-                .cornerRadius(8)
-                .disabled(state.disabledButton)
-            }
-            .padding(.horizontal, 8)
-            
-            HStack(spacing: 8) {
-                Button(action: {
-                    state.clearBetState()
-                }, label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "clear")
-                        Text("Clear")
-                    }
-                    .padding()
-                    .foregroundColor(.white)
-                    
-                })
-                .frame(maxWidth: .infinity)
-                .cornerRadius(8)
-                
-                Button(action: {
-                    state.restart()
-                }, label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "restart")
-                        Text("Restart")
-                    }
-                    .padding()
-                    .foregroundColor(.white)
-                })
-                .frame(maxWidth: .infinity)
-                .cornerRadius(8)
-            }
-            .font(.system(size: 16, weight: .thin))
-            .padding(.all, 8)
-        }
-        .padding(.horizontal, 8)
-    }
-    
-    private func betHistoryView() -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text("Bet History")
-                .padding(.horizontal)
-                .padding(.top)
-                .font(.system(size: 20, weight: .thin))
-            
-            List {
-                if state.betHistory.isEmpty {
-                    Text("No data").listRowBackground(Color.clear).listRowSeparator(.hidden)
-                } else {
-                    ForEach(state.betHistory.reversed(), id: \.self.id) { bet in
-                        Text("$ \(bet.payout)")
-                            .foregroundColor( bet.payout >= 0 ? .lightGreen : .primaryColor)
-                            .listRowBackground(Color.clear)
-                            .onAppear {
-                                let animation = Animation.easeOut(duration: 0.3).delay(0.05)
-                                withAnimation(animation) {}
-                            }
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .font(.system(size: 20, weight: .thin))
-        }
-    }
-    
+    @ObservedObject var viewModel: RouletteViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        HStack(spacing: 20) {
-            VStack(spacing: 20) {
-                bettingAreaView()
-                    .background(Color.lightBlack)
-                    .cornerRadius(8)
-                    .frame(width: .infinity, height: UIScreen.main.bounds.width * 0.12)
-                
-                VStack {
-                    Spacer()
-                    betButtonsView()
-                    Spacer()
-                    gameControlsView()
+        GeometryReader { geometry in
+            let isWide = geometry.size.width >= AppTheme.Layout.wideBreakpoint
+
+            Group {
+                if isWide {
+                    wideLayout(availableSize: geometry.size)
+                } else {
+                    compactLayout
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.lightBlack).cornerRadius(8)
-                
-                betHistoryView()
-                    .background(Color.lightBlack)
-                    .cornerRadius(8)
-                    .frame(width: .infinity, height: UIScreen.main.bounds.width * 0.2)
             }
-            .frame(width: UIScreen.main.bounds.width * 0.3)
-            
-            VStack {
-                ZStack(alignment: .top) {
-                    ZStack(alignment: .center) {
-                        WheelView(data: (0..<options.count).map { _ in Double(100 / options.count) }, colors: WHEEL_COLORS)
-                            .rotationEffect(.degrees(state.degree))
-                        
-                        WheelBolt()
-                            .rotationEffect(.degrees(state.degree))
-                        
-                    }
-                    WheelPointer(pointerColor: Color.accentColor).offset(x: 0, y: -25)
-                }
-                .padding(36)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.lightBlack)
-            .cornerRadius(8)
         }
-        .padding(36)
-        .sheet(isPresented: $state.bankrupt) {
-            BankruptModal(action: {
-                state.restart()
-            })
+        .sheet(isPresented: $viewModel.isBankruptModalPresented) {
+            BankruptModal(onRestart: viewModel.restart)
         }
-        .sheet(isPresented: $state.isHowToPlayVisible) {
+        .sheet(isPresented: $viewModel.isHowToPlayPresented) {
             HowToPlayModal()
         }
     }
+
+    private func wideLayout(availableSize: CGSize) -> some View {
+        let sidebarWidth = min(max(availableSize.width * 0.34, 300), 390)
+
+        return HStack(spacing: 20) {
+            VStack(spacing: 16) {
+                statsCard
+                controlsCard
+                historyCard
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(width: sidebarWidth)
+
+            wheelPanel
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(24)
+    }
+
+    private var compactLayout: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                statsCard
+                wheelPanel
+                    .frame(minHeight: 320)
+                controlsCard
+                historyCard
+                    .frame(minHeight: 180)
+            }
+            .padding(16)
+        }
+    }
+
+    private var statsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Table Stats")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(AppTheme.textSecondary)
+
+                Spacer()
+
+                Button {
+                    viewModel.isHowToPlayPresented = true
+                } label: {
+                    Image(systemName: "questionmark.circle")
+                        .font(.title3)
+                        .foregroundColor(AppTheme.textPrimary)
+                        .frame(
+                            width: AppTheme.Layout.minimumTapTarget,
+                            height: AppTheme.Layout.minimumTapTarget
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("How to play roulette")
+            }
+
+            HStack {
+                Text("Balance")
+                    .font(.title3)
+                    .foregroundColor(AppTheme.textSecondary)
+                Spacer()
+                Text(AppTheme.formatWholeCurrency(viewModel.balance))
+                    .font(.title3.bold().monospacedDigit())
+                    .foregroundColor(AppTheme.textPrimary)
+            }
+
+            HStack {
+                Text("Expected Value")
+                    .font(.title3)
+                    .foregroundColor(AppTheme.textSecondary)
+                Spacer()
+                Text(AppTheme.formatCurrency(viewModel.expectedValue, signed: true))
+                    .font(.title3.bold().monospacedDigit())
+                    .foregroundColor(viewModel.expectedValue < 0 ? AppTheme.lossText : AppTheme.textPrimary)
+            }
+
+            if viewModel.totalBets > 0 {
+                Text("House edge: -5.26% on \(AppTheme.formatWholeCurrency(viewModel.totalBets)) wagered")
+                    .font(.caption.monospacedDigit())
+                    .foregroundColor(AppTheme.textSecondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.surface)
+        .cornerRadius(AppTheme.CornerRadius.card)
+    }
+
+    private var controlsCard: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                ForEach(RouletteColor.allCases) { color in
+                    BetButton(
+                        color: color,
+                        betAmount: viewModel.bets.amount(for: color),
+                        isDisabled: !viewModel.canPlaceBet,
+                        action: { viewModel.placeBet(on: color) }
+                    )
+                }
+            }
+
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Text("$")
+                        .font(.headline)
+                        .foregroundColor(AppTheme.amber)
+                        .accessibilityHidden(true)
+
+                    TextField("Bet amount", text: $viewModel.betAmountText)
+                        .keyboardType(.numberPad)
+                        .foregroundColor(AppTheme.textPrimary)
+                        .disabled(viewModel.isBankrupt || viewModel.isSpinning)
+                        .onChange(of: viewModel.betAmountText) { newValue in
+                            viewModel.sanitizeBetAmountInput(newValue)
+                        }
+                        .accessibilityLabel("Bet amount in dollars")
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 48)
+                .background(AppTheme.elevatedSurface)
+                .cornerRadius(AppTheme.CornerRadius.control)
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                        .stroke(AppTheme.border, lineWidth: 1)
+                )
+
+                Button {
+                    viewModel.spinWheel(reduceMotion: reduceMotion)
+                } label: {
+                    HStack(spacing: 6) {
+                        if viewModel.isSpinning {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .tint(AppTheme.textPrimary)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .accessibilityHidden(true)
+                        }
+                        Text(viewModel.isSpinning ? "Spinning" : "Spin")
+                            .font(.headline)
+                    }
+                    .foregroundColor(AppTheme.textPrimary)
+                    .padding(.horizontal, 18)
+                    .frame(minWidth: 96, minHeight: 48)
+                    .background(AppTheme.crimson)
+                    .cornerRadius(AppTheme.CornerRadius.control)
+                }
+                .buttonStyle(.plain)
+                .opacity(viewModel.canSpin ? 1.0 : 0.45)
+                .disabled(!viewModel.canSpin)
+                .accessibilityLabel("Spin the roulette wheel")
+            }
+
+            if let statusMessage = viewModel.spinStatusMessage {
+                Text(statusMessage)
+                    .font(.caption)
+                    .foregroundColor(
+                        viewModel.totalBets > viewModel.balance || viewModel.isBankrupt
+                            ? AppTheme.lossText
+                            : AppTheme.textSecondary
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 10) {
+                Button(action: viewModel.clearBets) {
+                    Label("Clear", systemImage: "xmark.circle")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(AppTheme.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
+                        .background(AppTheme.elevatedSurface)
+                        .cornerRadius(AppTheme.CornerRadius.control)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                                .stroke(AppTheme.border, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+                .opacity(viewModel.canClearBets ? 1.0 : 0.45)
+                .disabled(!viewModel.canClearBets)
+
+                Button(action: viewModel.restart) {
+                    Label("Restart", systemImage: "arrow.counterclockwise")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(AppTheme.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
+                        .background(AppTheme.elevatedSurface)
+                        .cornerRadius(AppTheme.CornerRadius.control)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                                .stroke(AppTheme.border, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .background(AppTheme.surface)
+        .cornerRadius(AppTheme.CornerRadius.card)
+    }
+
+    private var historyCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Bet History")
+                .font(.headline)
+                .foregroundColor(AppTheme.textPrimary)
+
+            if viewModel.betHistory.isEmpty {
+                Text("No spins yet. Enter a wager, tap a color, and spin the wheel.")
+                    .font(.subheadline)
+                    .foregroundColor(AppTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(viewModel.betHistory.reversed()) { record in
+                            historyRow(record)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.surface)
+        .cornerRadius(AppTheme.CornerRadius.card)
+    }
+
+    private func historyRow(_ record: BetRecord) -> some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(record.landedColor.wheelFillColor)
+                .frame(width: 12, height: 12)
+                .overlay(
+                    Circle().stroke(AppTheme.border, lineWidth: 1)
+                )
+                .accessibilityHidden(true)
+
+            Text("\(record.landedColor.displayName) #\(record.landedPocket)")
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(AppTheme.textPrimary)
+
+            Spacer()
+
+            Text("\(record.outcome.label) \(AppTheme.formatWholeCurrency(record.netProfit, signed: true))")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundColor(historyAmountColor(for: record))
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .background(AppTheme.elevatedSurface)
+        .cornerRadius(AppTheme.CornerRadius.control)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func historyAmountColor(for record: BetRecord) -> Color {
+        switch record.outcome {
+        case .win:
+            return AppTheme.emerald
+        case .push:
+            return AppTheme.textSecondary
+        case .loss:
+            return AppTheme.lossText
+        }
+    }
+
+    private var wheelPanel: some View {
+        VStack(spacing: 16) {
+            wheelStatusHeader
+
+            GeometryReader { wheelGeo in
+                let diameter = max(min(wheelGeo.size.width, wheelGeo.size.height) - 24, 160)
+
+                ZStack(alignment: .top) {
+                    ZStack {
+                        WheelView(colors: RouletteWheel.pocketColors)
+                            .rotationEffect(.degrees(viewModel.wheelDegree))
+                            .animation(viewModel.isSpinning ? wheelAnimation : nil, value: viewModel.wheelDegree)
+
+                        WheelBolt()
+                    }
+                    .frame(width: diameter, height: diameter)
+                    .padding(.top, 14)
+
+                    WheelPointer(pointerColor: AppTheme.amber)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(20)
+        .background(AppTheme.surface)
+        .cornerRadius(AppTheme.CornerRadius.card)
+    }
+
+    private var wheelStatusHeader: some View {
+        HStack {
+            if viewModel.isSpinning {
+                Text("Spinning the wheel...")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(AppTheme.amber)
+            } else if let lastSpin = viewModel.lastSpin {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(lastSpin.landedColor.wheelFillColor)
+                        .frame(width: 12, height: 12)
+                        .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
+                        .accessibilityHidden(true)
+
+                    Text("Landed on \(lastSpin.landedColor.displayName) #\(lastSpin.landedPocket)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(AppTheme.textPrimary)
+
+                    Text(AppTheme.formatWholeCurrency(lastSpin.netProfit, signed: true))
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundColor(historyAmountColor(for: lastSpin))
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                Text("19 pockets: 9 Red (2x), 9 Black (2x), 1 Green (18x)")
+                    .font(.subheadline)
+                    .foregroundColor(AppTheme.textSecondary)
+            }
+
+            Spacer()
+        }
+    }
+
+    private var wheelAnimation: Animation {
+        let duration = viewModel.spinDuration(reduceMotion: reduceMotion)
+        if reduceMotion {
+            return .easeOut(duration: duration)
+        }
+        return .timingCurve(0.15, 0.85, 0.25, 1.0, duration: duration)
+    }
 }
-
-

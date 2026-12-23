@@ -1,132 +1,165 @@
-//
-//  HomeView.swift
-//  wwdc-2023
-//
-//  Created by Roli Bernanda on 12/04/23.
-//
-
 import SwiftUI
 
 struct HomeView: View {
-    @StateObject var state = HomeViewState.shared
-    @StateObject var valueBetState = ValueBetViewModel()
-    
-    @Binding var tab: String
-    @State var textOpacity: Double = 0
-    
-    private func betAmountView(prefix: String, value: Binding<String>, placeholder: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label)
-            ZStack {
-                HStack {
-                    Image(systemName: prefix).foregroundColor(.yellow)
-                    TextField(placeholder, text: value)
-                        .keyboardType(.numberPad)
-                }
-                .padding()
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color.borderColor, lineWidth: 1)
-            )
-        }
-        .cornerRadius(8)
-        .padding(.vertical, 8)
-    }
-    
+    @ObservedObject var viewModel: HomeViewModel
+    @ObservedObject var calculatorViewModel: ValueBetViewModel
+    let onStartRoulette: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var typedSubtitle: String = ""
+    @State private var textOpacity: Double = 0
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Spacer()
-                        
-            if state.step == 0 {
-                Image("logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 200)
-                Text(state.subTitle).font(.system(.body))
-                    .onAppear() {
-                        typeWriter(finalText: state.finalSubtitle, text: $state.subTitle)
+        VStack(spacing: 0) {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if viewModel.showsIntroHeader {
+                            introHeader
+                        }
+
+                        VStack(alignment: .leading, spacing: 14) {
+                            ForEach(Array(viewModel.currentSlide.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                                Text(paragraph)
+                                    .font(.title3)
+                                    .foregroundColor(AppTheme.textSecondary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .opacity(reduceMotion ? 1.0 : textOpacity)
+
+                        if viewModel.currentSlide.showsCalculator {
+                            ValueBetCalculatorCard(
+                                viewModel: calculatorViewModel,
+                                showResetButton: true
+                            )
+                            .padding(.top, 8)
+                        }
                     }
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(slides[state.step], id: \.self) { text in
-                    Text("\(text)")
-                        .font(.system(size: 24))
-                        .foregroundColor(.borderColor)
-                        .multilineTextAlignment(.leading)
-                        .font(.system(.body))
-                        .opacity(textOpacity)
-                }
-            }
-            .onAppear {
-                withAnimation(.easeOut(duration: 1)){
-                    textOpacity = 1.0
-                }
-            }
-            .onChange(of: state.step) { _ in
-                textOpacity = 0
-                DispatchQueue.main.asyncAfter(deadline: .now()) {
-                    withAnimation(.easeOut(duration: 1)) {
-                        textOpacity = 1.0
-                    }
-                }
-            }
-            
-            if state.step == 4 {
-                VStack(alignment: .leading) {
-                    betAmountView(prefix: "dollarsign", value: $valueBetState.stake, placeholder: "10", label: "Stake")
-                    betAmountView(prefix: "arrow.up.right", value: $valueBetState.odds, placeholder: "0.9", label: "Decimal odds given by a Bookmaker")
-                    betAmountView(prefix: "arrowtriangle.up.square", value: $valueBetState.probability, placeholder: "0% to 100%", label: "True probability calculated by you")
-                    
-                    if !valueBetState.stake.isEmpty && !valueBetState.odds.isEmpty && !valueBetState.probability.isEmpty && valueBetState.isValidProbs() {
-                        Text("For every bet of $\(valueBetState.stake), you can expect to make $\(String(format: "%.2f", valueBetState.expectedValue)) in average")
-                            .foregroundColor(.borderColor)
-                    }
+                    .frame(maxWidth: AppTheme.Layout.readableMaxWidth, alignment: .leading)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 32)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .center)
                 }
             }
 
-            Spacer()
-            HStack() {
-                Spacer()
-                Button {
-                    state.prev()
-                } label: {
-                    Image(systemName: "arrow.left")
-                        .font(.system(size: 24))
-                        .foregroundColor(.primaryColor)
-                        .padding()
-                }
-                .opacity(state.step == 0 ? 0 : 1)
-                .disabled(state.step == 0)
-                
-                
-                Spacer().frame(width: 110)
-                Button {
-                    if state.step == slides.count - 1 {
-                        tab = "Roulette"
-                    } else {
-                        state.next()
-                    }
-                } label: {
-                    if state.step == slides.count - 1 {
-                        Text("Play Now")
-                            .font(.system(size: 24))
-                            .padding()
-                    } else {
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 24))
-                            .padding()
-                    }
-                }
-                .foregroundColor(.primaryColor)
-                
-            }
-            .padding(.bottom, 50)
-
-
-            
+            navigationBar
+                .frame(maxWidth: AppTheme.Layout.readableMaxWidth)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
         }
-        .frame(width: UIScreen.main.bounds.width * 0.5)
-        .padding(20)
+        .onAppear {
+            animateSlideEntrance()
+        }
+        .onChange(of: viewModel.step) { _ in
+            animateSlideEntrance()
+        }
+        .task(id: viewModel.showsIntroHeader) {
+            await runSubtitleTypewriter()
+        }
+    }
+
+    private var introHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Image("logo")
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: 220, alignment: .leading)
+                .accessibilityLabel("Gambling for Living?")
+
+            Text(typedSubtitle.isEmpty ? " " : typedSubtitle)
+                .font(.headline)
+                .foregroundColor(AppTheme.textPrimary)
+                .accessibilityLabel(viewModel.finalSubtitle)
+        }
+    }
+
+    private var navigationBar: some View {
+        HStack(spacing: 16) {
+            Text(viewModel.progressText)
+                .font(.footnote.monospacedDigit())
+                .foregroundColor(AppTheme.textSecondary)
+
+            Spacer()
+
+            Button(action: viewModel.prev) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.left")
+                        .accessibilityHidden(true)
+                    Text("Back")
+                }
+                .font(.headline)
+                .foregroundColor(AppTheme.textPrimary)
+                .padding(.horizontal, 16)
+                .frame(minWidth: AppTheme.Layout.minimumTapTarget, minHeight: AppTheme.Layout.minimumTapTarget)
+                .background(AppTheme.elevatedSurface)
+                .cornerRadius(AppTheme.CornerRadius.control)
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                        .stroke(AppTheme.border, lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .opacity(viewModel.canGoBack ? 1 : 0)
+            .disabled(!viewModel.canGoBack)
+            .accessibilityLabel("Previous slide")
+            .keyboardShortcut(.leftArrow, modifiers: [])
+
+            Button {
+                if viewModel.isLastSlide {
+                    onStartRoulette()
+                } else {
+                    viewModel.next()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(viewModel.isLastSlide ? "Play Roulette" : "Next")
+                    if !viewModel.isLastSlide {
+                        Image(systemName: "arrow.right")
+                            .accessibilityHidden(true)
+                    }
+                }
+                .font(.headline)
+                .foregroundColor(AppTheme.textPrimary)
+                .padding(.horizontal, 20)
+                .frame(minWidth: AppTheme.Layout.minimumTapTarget, minHeight: AppTheme.Layout.minimumTapTarget)
+                .background(AppTheme.crimson)
+                .cornerRadius(AppTheme.CornerRadius.control)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(viewModel.isLastSlide ? "Open Roulette game" : "Next slide")
+            .keyboardShortcut(.rightArrow, modifiers: [])
+        }
+    }
+
+    private func animateSlideEntrance() {
+        if reduceMotion {
+            textOpacity = 1.0
+            return
+        }
+        textOpacity = 0
+        withAnimation(.easeOut(duration: 0.45)) {
+            textOpacity = 1.0
+        }
+    }
+
+    private func runSubtitleTypewriter() async {
+        guard viewModel.showsIntroHeader else { return }
+        if reduceMotion {
+            typedSubtitle = viewModel.finalSubtitle
+            return
+        }
+
+        typedSubtitle = ""
+        for character in viewModel.finalSubtitle {
+            do {
+                try await Task.sleep(nanoseconds: 85_000_000)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            typedSubtitle.append(character)
+        }
     }
 }

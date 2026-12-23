@@ -2,39 +2,46 @@ import SwiftUI
 
 @main
 struct MyApp: App {
-    @State private var selectedTab: String = "Home"
-    
+    @State private var selectedTab: AppTab = .home
+    @StateObject private var homeViewModel = HomeViewModel()
+    @StateObject private var homeCalculatorViewModel = ValueBetViewModel()
+    @StateObject private var valueBetViewModel = ValueBetViewModel()
+    @StateObject private var rouletteViewModel = RouletteViewModel()
+
     var body: some Scene {
         WindowGroup {
             TabView(selection: $selectedTab) {
-                HomeView(tab: $selectedTab)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.darkBlack.ignoresSafeArea())
-                    .foregroundColor(.white)
-                    .tabItem {
-                        Label("Home", systemImage: "house")
+                HomeView(
+                    viewModel: homeViewModel,
+                    calculatorViewModel: homeCalculatorViewModel,
+                    onStartRoulette: {
+                        selectedTab = .roulette
                     }
-                    .tag("Home")
-                
-                ValueBetView()
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(AppTheme.canvas.ignoresSafeArea())
+                .tabItem {
+                    Label(AppTab.home.title, systemImage: AppTab.home.systemImage)
+                }
+                .tag(AppTab.home)
+
+                ValueBetView(viewModel: valueBetViewModel)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.darkBlack.ignoresSafeArea())
-                    .foregroundColor(.white)
+                    .background(AppTheme.canvas.ignoresSafeArea())
                     .tabItem {
-                        Label("Value Bet", systemImage: "doc")
+                        Label(AppTab.valueBet.title, systemImage: AppTab.valueBet.systemImage)
                     }
-                    .tag("ValueBet")
-                
-                RouletteView()
+                    .tag(AppTab.valueBet)
+
+                RouletteView(viewModel: rouletteViewModel)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.darkBlack.ignoresSafeArea())
-                    .foregroundColor(.white)
+                    .background(AppTheme.canvas.ignoresSafeArea())
                     .tabItem {
-                        Label("Roulette", systemImage: "gamecontroller")
-                            .background(Color.blue)
+                        Label(AppTab.roulette.title, systemImage: AppTab.roulette.systemImage)
                     }
-                    .tag("Roulette")
+                    .tag(AppTab.roulette)
             }
+            .tint(AppTheme.amber)
             .preferredColorScheme(.dark)
         }
     }

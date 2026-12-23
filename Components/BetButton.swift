@@ -1,34 +1,44 @@
-//
-//  SwiftUIView.swift
-//  
-//
-//  Created by Roli Bernanda on 12/05/23.
-//
-
 import SwiftUI
 
 struct BetButton: View {
-    let betAmount: String
-    let betAction: () -> Void
-    let backgroundColor: Color
-    let betPayout: String
-    
+    let color: RouletteColor
+    let betAmount: Int
+    let isDisabled: Bool
+    let action: () -> Void
+
     var body: some View {
-        VStack {
-            Text("$\(betAmount)").font(.system(size: 24, weight: .thin))
-            
-            Button(action: betAction, label: {
-                ZStack {
-                    Rectangle()
-                        .fill(backgroundColor)
-                        .frame(width: 76, height: 76)
-                    Text("\(betPayout)")
-                        .foregroundColor(.white)
-                        .font(.system(size: 24))
+        VStack(spacing: 6) {
+            Text(AppTheme.formatWholeCurrency(betAmount))
+                .font(.headline.monospacedDigit())
+                .foregroundColor(betAmount > 0 ? AppTheme.textPrimary : AppTheme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            Button(action: action) {
+                VStack(spacing: 2) {
+                    Text(color.payoutLabel)
+                        .font(.title3.bold().monospacedDigit())
+                    Text(color.displayName)
+                        .font(.caption.weight(.semibold))
                 }
-            })
-            .cornerRadius(8)
-            .padding(.horizontal)
+                .foregroundColor(color.buttonForegroundColor)
+                .frame(maxWidth: .infinity, minHeight: 68)
+                .background(color.buttonFillColor)
+                .cornerRadius(AppTheme.CornerRadius.control)
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                        .stroke(
+                            color == .black ? AppTheme.border : Color.clear,
+                            lineWidth: 1.5
+                        )
+                )
+            }
+            .buttonStyle(.plain)
+            .opacity(isDisabled ? 0.45 : 1.0)
+            .disabled(isDisabled)
+            .accessibilityLabel("Bet on \(color.displayName), \(color.payoutLabel) payout")
+            .accessibilityValue("Current bet \(AppTheme.formatWholeCurrency(betAmount))")
+            .accessibilityHint("Adds the entered bet amount to \(color.displayName).")
         }
     }
 }

@@ -1,120 +1,119 @@
-//
-//  ValueBetView.swift
-//  wwdc-2023
-//
-//  Created by Roli Bernanda on 14/04/23.
-//
-
 import SwiftUI
 
 struct ValueBetView: View {
-    @StateObject var state = ValueBetViewModel()
-    
-    private func betAmountView(prefix: String, value: Binding<String>, placeholder: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label)
-            ZStack {
-                HStack {
-                    Image(systemName: prefix).foregroundColor(.yellow)
-                    TextField(placeholder, text: value)
-                        .keyboardType(.numberPad)
-                }
-                .padding()
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color.borderColor, lineWidth: 1)
-            )
-        }
-        .cornerRadius(8)
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-    }
-    
-    var body: some View {
-        HStack(spacing: 20) {
-            ZStack(alignment: .trailing) {
-                Rectangle()
-                        .fill(Color.lightBlack)
-                        .frame(width: UIScreen.main.bounds.width * 0.4)
-                        .frame(height: UIScreen.main.bounds.height * 0.7)
-                        .cornerRadius(20)
-                
-                VStack(alignment: .leading) {
-                    Spacer()
-                    betAmountView(prefix: "dollarsign", value: $state.stake, placeholder: "10", label: "Stake")
-                    betAmountView(prefix: "arrow.up.right", value: $state.odds, placeholder: "0.9", label: "Decimal odds given by a Bookmaker")
-                    betAmountView(prefix: "arrowtriangle.up.square", value: $state.probability, placeholder: "0% to 100%", label: "True probability calculated by you")
-                    
-                    Spacer()
-                    
-                    if !state.stake.isEmpty && !state.odds.isEmpty && !state.probability.isEmpty && state.isValidProbs() {
-                        Text("For every bet of $\(state.stake), you can expect to make $\(String(format: "%.2f", state.expectedValue)) in average")
-                            .foregroundColor(.borderColor)
-                            .padding(.horizontal)
-                    }
-                        
-                    
-                    ZStack(alignment: .leading) {
-                        Rectangle()
-                            .fill(Color.softGreen)
-                            .frame(height: 40)
-                        HStack {
-                            Text("Value Bet")
-                            Spacer()
-                            Text("$\(String(format: "%.2f", state.expectedValue))")
-                        }.padding(.horizontal)
-                    }
+    @ObservedObject var viewModel: ValueBetViewModel
 
+    private let steps: [(number: String, title: String, detail: String)] = [
+        ("1", "Enter your stake", "How much money you plan to risk on the bet."),
+        ("2", "Enter decimal odds", "The payout multiplier offered by the bookmaker (for example, 1.90 or 2.10)."),
+        ("3", "Enter your true probability", "Your estimated chance of winning, from 0% to 100%.")
+    ]
+
+    var body: some View {
+        GeometryReader { geometry in
+            let isWide = geometry.size.width >= AppTheme.Layout.wideBreakpoint
+
+            ScrollView {
+                Group {
+                    if isWide {
+                        HStack(alignment: .center, spacing: 40) {
+                            ValueBetCalculatorCard(viewModel: viewModel)
+                                .frame(maxWidth: 440)
+
+                            guideSection
+                                .frame(maxWidth: 460, alignment: .leading)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: max(geometry.size.height - 64, 0))
+                    } else {
+                        VStack(alignment: .leading, spacing: 24) {
+                            guideHeader
+                            ValueBetCalculatorCard(viewModel: viewModel)
+                            stepsSection
+                            formulaCallout
+                        }
+                        .frame(maxWidth: AppTheme.Layout.readableMaxWidth, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                    }
                 }
-                .frame(width: UIScreen.main.bounds.width * 0.5 * 0.7)
-                .frame(height: UIScreen.main.bounds.height * 0.5)
-                .background(Color.darkBlack)
-                .cornerRadius(8)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color.borderColor, lineWidth: 1)
-                )
-                .offset(x: 50, y: 0)
-                .zIndex(1)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 32)
             }
-            .frame(width: UIScreen.main.bounds.width * 0.5)
-            
-            VStack(alignment: .leading, spacing: 16 ) {
-                Spacer()
-                Text("How to calculate value bet?").font(.largeTitle).bold()
-                Text("Enter the odds & stake and the calculator will do the rest")
-                    .font(.title3).foregroundColor(Color.borderColor)
-                
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("1st Step").foregroundColor(Color.borderColor)
-                    Text("Enter the odds")
-                }
-                .font(.title3)
-                
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("2nd Step").foregroundColor(Color.borderColor)
-                    Text("Insert the relevant information")
-                }
-                .font(.title3)
-                
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("3rd Step").foregroundColor(Color.borderColor)
-                    Text("Check Your Value Bet")
-                }
-                .font(.title3)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .cornerRadius(8)
-            .padding(.horizontal)
         }
-        
+    }
+
+    private var guideHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("How to calculate a value bet")
+                .font(.largeTitle.bold())
+                .foregroundColor(AppTheme.textPrimary)
+
+            Text("Compare a bookmaker's decimal odds against your own win probability to see whether a bet has positive expected value.")
+                .font(.body)
+                .foregroundColor(AppTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var stepsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(steps, id: \.number) { step in
+                HStack(alignment: .top, spacing: 12) {
+                    Text(step.number)
+                        .font(.subheadline.bold().monospacedDigit())
+                        .foregroundColor(AppTheme.canvas)
+                        .frame(width: 26, height: 26)
+                        .background(AppTheme.amber)
+                        .cornerRadius(6)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(step.title)
+                            .font(.headline)
+                            .foregroundColor(AppTheme.textPrimary)
+                        Text(step.detail)
+                            .font(.subheadline)
+                            .foregroundColor(AppTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private var formulaCallout: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Formula")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(AppTheme.amber)
+
+            Text("EV = (Win % × Profit) - (Loss % × Stake)")
+                .font(.subheadline.monospacedDigit())
+                .foregroundColor(AppTheme.textPrimary)
+
+            Text("Where Profit = (Decimal Odds - 1) × Stake. A positive EV means the odds beat your true probability.")
+                .font(.footnote)
+                .foregroundColor(AppTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.surface)
+        .cornerRadius(AppTheme.CornerRadius.control)
+    }
+
+    private var guideSection: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            guideHeader
+            stepsSection
+            formulaCallout
+        }
     }
 }
 
 struct ValueBetView_Previews: PreviewProvider {
     static var previews: some View {
-        ValueBetView()
+        ValueBetView(viewModel: ValueBetViewModel())
+            .background(AppTheme.canvas)
+            .preferredColorScheme(.dark)
     }
 }

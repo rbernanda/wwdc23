@@ -1,60 +1,36 @@
-//
-//  SwiftUIView.swift
-//
-//
-//  Created by Roli Bernanda on 12/04/23.
-//
-
 import SwiftUI
 
 struct WheelView: View {
-    
-    var data: [Double]
-    
-    private let colors: [Color]
+    let colors: [Color]
+
+    // Pocket 0 begins at 12 o'clock (-pi/2) and sweeps clockwise.
     private let sliceOffset: Double = -.pi / 2
-    
-    init(data: [Double], colors: [Color]) {
-        self.data = data
-        
-        self.colors = colors
-    }
-    
+
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .center) {
-                ForEach(0..<data.count) { index in
-                    WheelCell(startAngle: startAngle(for: index), endAngle: endAngle(for: index))
-                        .fill(colors[index])
-                }
+        ZStack {
+            ForEach(colors.indices, id: \.self) { index in
+                let start = startAngle(for: index)
+                let end = endAngle(for: index)
+                WheelCell(startAngle: start, endAngle: end)
+                    .fill(colors[index])
+                WheelCell(startAngle: start, endAngle: end)
+                    .stroke(AppTheme.canvas, lineWidth: 1.5)
             }
+
+            Circle()
+                .stroke(AppTheme.border, lineWidth: 2)
         }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
     }
-    
+
     private func startAngle(for index: Int) -> Double {
-        switch index {
-        case 0: return sliceOffset
-        default:
-            let ratio: Double = data[..<index].reduce(0.0, +) / data.reduce(0.0, +)
-            return sliceOffset + 2 * .pi * ratio
-        }
+        let count = Double(max(colors.count, 1))
+        return sliceOffset + (2 * .pi * Double(index) / count)
     }
-    
+
     private func endAngle(for index: Int) -> Double {
-        switch index {
-        case data.count - 1: return sliceOffset + 2 * .pi
-        default:
-            let ratio: Double = data[..<(index + 1)].reduce(0.0, +) / data.reduce(0.0, +)
-            return sliceOffset + 2 * .pi * ratio
-        }
-    }
-    
-    private func viewOffset(for index: Int, in size: CGSize) -> CGSize {
-        let radius = min(size.width, size.height) / 3
-        let dataRatio = (2 * data[..<index].reduce(0, +) + data[index]) / (2 * data.reduce(0, +))
-        let angle = CGFloat(sliceOffset + 2 * .pi * dataRatio)
-        return CGSize(width: radius * cos(angle), height: radius * sin(angle))
+        let count = Double(max(colors.count, 1))
+        return sliceOffset + (2 * .pi * Double(index + 1) / count)
     }
 }
-
-
