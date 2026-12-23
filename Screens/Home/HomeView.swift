@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @ObservedObject var viewModel: HomeViewModel
     @ObservedObject var calculatorViewModel: ValueBetViewModel
+    let onStartChallenge: () -> Void
     let onStartRoulette: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -76,7 +77,7 @@ struct HomeView: View {
     }
 
     private var navigationBar: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 10) {
             Text(viewModel.progressText)
                 .font(.footnote.monospacedDigit())
                 .foregroundColor(AppTheme.textSecondary)
@@ -89,9 +90,9 @@ struct HomeView: View {
                         .accessibilityHidden(true)
                     Text("Back")
                 }
-                .font(.headline)
+                .font(.subheadline.bold())
                 .foregroundColor(AppTheme.textPrimary)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 14)
                 .frame(minWidth: AppTheme.Layout.minimumTapTarget, minHeight: AppTheme.Layout.minimumTapTarget)
                 .background(AppTheme.elevatedSurface)
                 .cornerRadius(AppTheme.CornerRadius.control)
@@ -106,6 +107,20 @@ struct HomeView: View {
             .accessibilityLabel("Previous slide")
             .keyboardShortcut(.leftArrow, modifiers: [])
 
+            if viewModel.isLastSlide {
+                Button(action: onStartChallenge) {
+                    Text("Challenge")
+                        .font(.subheadline.bold())
+                        .foregroundColor(AppTheme.canvas)
+                        .padding(.horizontal, 14)
+                        .frame(minWidth: AppTheme.Layout.minimumTapTarget, minHeight: AppTheme.Layout.minimumTapTarget)
+                        .background(AppTheme.emerald)
+                        .cornerRadius(AppTheme.CornerRadius.control)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open Spot the Value Bet Challenge")
+            }
+
             Button {
                 if viewModel.isLastSlide {
                     onStartRoulette()
@@ -114,15 +129,15 @@ struct HomeView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(viewModel.isLastSlide ? "Play Roulette" : "Next")
+                    Text(viewModel.isLastSlide ? "Roulette" : "Next")
                     if !viewModel.isLastSlide {
                         Image(systemName: "arrow.right")
                             .accessibilityHidden(true)
                     }
                 }
-                .font(.headline)
+                .font(.subheadline.bold())
                 .foregroundColor(AppTheme.textPrimary)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
                 .frame(minWidth: AppTheme.Layout.minimumTapTarget, minHeight: AppTheme.Layout.minimumTapTarget)
                 .background(AppTheme.crimson)
                 .cornerRadius(AppTheme.CornerRadius.control)

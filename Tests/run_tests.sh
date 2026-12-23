@@ -35,6 +35,7 @@ swiftc \
     "$ROOT_DIR"/Models/*.swift \
     "$ROOT_DIR"/Screens/Home/HomeViewModel.swift \
     "$ROOT_DIR"/Screens/ValueBet/ValueBetViewModel.swift \
+    "$ROOT_DIR"/Screens/Challenge/ChallengeViewModel.swift \
     "$ROOT_DIR"/Screens/Roulette/RouletteViewModel.swift \
     "$ROOT_DIR"/Tests/AppTests.swift
 
