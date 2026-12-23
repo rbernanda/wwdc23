@@ -18,8 +18,8 @@ let package = Package(
             targets: ["AppModule"],
             bundleIdentifier: "rolibernanda.wwdc-2023",
             teamIdentifier: "BBJ66M42MQ",
-            displayVersion: "1.1",
-            bundleVersion: "2",
+            displayVersion: "2.0",
+            bundleVersion: "3",
             appIcon: .placeholder(icon: .images),
             accentColor: .presetColor(.red),
             supportedDeviceFamilies: [
