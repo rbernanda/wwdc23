@@ -1,10 +1,27 @@
 import Foundation
 
+enum RouletteScreenMode: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case playTable
+    case simulationLab
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .playTable:
+            return "Play Table"
+        case .simulationLab:
+            return "Fast-Forward Lab"
+        }
+    }
+}
+
 @MainActor
 final class RouletteViewModel: ObservableObject {
     nonisolated static let initialBalance: Int = 100
     nonisolated static let quickChipValues: [Int] = [5, 10, 25]
 
+    @Published var screenMode: RouletteScreenMode = .playTable
     @Published private(set) var variant: RouletteVariant
     @Published private(set) var balance: Int
     @Published private(set) var bets: RouletteBets = RouletteBets()
@@ -19,6 +36,16 @@ final class RouletteViewModel: ObservableObject {
     @Published private(set) var lastSpin: BetRecord? = nil
     @Published private(set) var wheelDegree: Double = 0.0
     @Published private(set) var isSpinning: Bool = false
+
+    // Fast-Forward Monte Carlo & Martingale Lab state
+    @Published var simStrategy: RouletteStrategy = .flat
+    @Published var simBetColor: RouletteColor = .red
+    @Published var simSpinCount: Int = 100
+    @Published var simStartingBankroll: Double = 500
+    @Published var simBaseStake: Double = 10
+    @Published var simTableLimit: Double = 500
+    @Published private(set) var simulationResult: RouletteSimulationResult? = nil
+    @Published private(set) var simulationRunID: Int = 0
 
     private let randomPocketProvider: (Int) -> Int
     private let randomOffsetProvider: () -> Double
@@ -66,6 +93,30 @@ final class RouletteViewModel: ObservableObject {
 
     var sessionStats: RouletteSessionStats {
         RouletteSessionStats.compute(from: betHistory)
+    }
+
+    var gamblersFallacyNotice: GamblersFallacyNotice? {
+        guard let streak = sessionStats.currentColorStreak else { return nil }
+        let threshold = streak.color == .green ? 2 : 4
+        guard streak.length >= threshold else { return nil }
+        return GamblersFallacyNotice(streak: streak, variant: variant)
+    }
+
+    func runSimulation() {
+        let config = RouletteSimulationConfig(
+            variant: variant,
+            strategy: simStrategy,
+            betColor: simBetColor,
+            startingBankroll: simStartingBankroll,
+            baseStake: simBaseStake,
+            tableLimit: simTableLimit,
+            spinCount: simSpinCount
+        )
+        simulationResult = RouletteSimulator.run(
+            config: config,
+            randomPocketProvider: randomPocketProvider
+        )
+        simulationRunID += 1
     }
 
     var canPlaceBet: Bool {

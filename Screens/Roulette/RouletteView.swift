@@ -10,11 +10,24 @@ struct RouletteView: View {
         GeometryReader { geometry in
             let isWide = geometry.size.width >= AppTheme.Layout.wideBreakpoint
 
-            Group {
-                if isWide {
-                    wideLayout(availableSize: geometry.size)
-                } else {
-                    compactLayout
+            VStack(spacing: 0) {
+                modePicker
+                    .frame(maxWidth: isWide ? 420 : .infinity)
+                    .padding(.horizontal, isWide ? 24 : 16)
+                    .padding(.top, isWide ? 16 : 12)
+                    .padding(.bottom, 4)
+
+                Group {
+                    switch viewModel.screenMode {
+                    case .playTable:
+                        if isWide {
+                            wideLayout(availableSize: geometry.size)
+                        } else {
+                            compactLayout
+                        }
+                    case .simulationLab:
+                        RouletteSimulationLabView(viewModel: viewModel, isWide: isWide)
+                    }
                 }
             }
         }
@@ -55,6 +68,39 @@ struct RouletteView: View {
             }
         ) {
             HowToPlayModal()
+        }
+    }
+
+    private var modePicker: some View {
+        HStack(spacing: 8) {
+            ForEach(RouletteScreenMode.allCases) { mode in
+                let isSelected = viewModel.screenMode == mode
+                Button {
+                    isBetFieldFocused = false
+                    viewModel.screenMode = mode
+                } label: {
+                    HStack(spacing: 6) {
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.caption.bold())
+                                .accessibilityHidden(true)
+                        }
+                        Text(mode.title)
+                            .font(.subheadline.bold())
+                    }
+                    .foregroundColor(isSelected ? AppTheme.canvas : AppTheme.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
+                    .background(isSelected ? AppTheme.amber : AppTheme.surface)
+                    .cornerRadius(AppTheme.CornerRadius.control)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                            .stroke(isSelected ? AppTheme.amber : AppTheme.border, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Switch to \(mode.title)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
         }
     }
 
@@ -490,6 +536,10 @@ struct RouletteView: View {
             variantPicker
             wheelStatusHeader
 
+            if let fallacy = viewModel.gamblersFallacyNotice {
+                gamblersFallacyBanner(fallacy)
+            }
+
             GeometryReader { wheelGeo in
                 let diameter = max(min(wheelGeo.size.width, wheelGeo.size.height) - 24, 180)
 
@@ -512,6 +562,33 @@ struct RouletteView: View {
         .padding(20)
         .background(AppTheme.surface)
         .cornerRadius(AppTheme.CornerRadius.card)
+    }
+
+    private func gamblersFallacyBanner(_ notice: GamblersFallacyNotice) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "info.circle.fill")
+                    .foregroundColor(AppTheme.amber)
+                    .accessibilityHidden(true)
+                Text(notice.headline)
+                    .font(.caption.bold())
+                    .foregroundColor(AppTheme.amber)
+            }
+
+            Text(notice.explanation)
+                .font(.caption)
+                .foregroundColor(AppTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.elevatedSurface)
+        .cornerRadius(AppTheme.CornerRadius.control)
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                .stroke(AppTheme.amber.opacity(0.65), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
     }
 
     private var variantPicker: some View {

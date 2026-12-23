@@ -500,6 +500,171 @@ struct AppTestsMain {
             try expect(!vm.isBankrupt && !vm.isBankruptModalPresented, "Restart should clear bankrupt state")
         }
 
+        // MARK: - Monte Carlo Simulator, Martingale Lab, and Gambler's Fallacy
+
+        runner.run("RouletteSimulator tracks Flat EV, Martingale doubling, table caps, and bankruptcy") {
+            var altStep = 0
+            let flatConfig = RouletteSimulationConfig(
+                variant: .mini19,
+                strategy: .flat,
+                betColor: .red,
+                startingBankroll: 500,
+                baseStake: 10,
+                tableLimit: 500,
+                spinCount: 10
+            )
+            let flatResult = RouletteSimulator.run(config: flatConfig) { _ in
+                altStep += 1
+                return altStep.isMultiple(of: 2) ? 2 : 1 // Alternating Red (#1) and Black (#2)
+            }
+            try expectEqual(flatResult.completedSpins, 10)
+            try expectEqual(flatResult.wins, 5)
+            try expectEqual(flatResult.losses, 5)
+            try expectApprox(flatResult.totalWagered, 100.0)
+            try expectApprox(flatResult.finalBankroll, 500.0)
+            try expectApprox(flatResult.expectedFinalBankroll, 500.0 - (100.0 / 19.0), tolerance: 0.01)
+            try expect(!flatResult.wentBankrupt, "Flat alternating run should not go bankrupt")
+
+            // Martingale doubling into a table limit and ruin
+            let martingaleRuinConfig = RouletteSimulationConfig(
+                variant: .mini19,
+                strategy: .martingale,
+                betColor: .red,
+                startingBankroll: 100,
+                baseStake: 10,
+                tableLimit: 50,
+                spinCount: 20
+            )
+            let ruinResult = RouletteSimulator.run(config: martingaleRuinConfig) { _ in 2 } // Always Black
+            try expect(ruinResult.wentBankrupt, "Consecutive losses must bankrupt Martingale")
+            try expectEqual(ruinResult.completedSpins, 4) // 10 + 20 + 40 + 30 = 100
+            try expectEqual(ruinResult.tableLimitHits, 1) // Spin 4 wants $80 > $50 cap
+            try expectApprox(ruinResult.largestWagerPlaced, 40.0)
+            try expectEqual(ruinResult.longestLossStreak, 4)
+            try expectApprox(ruinResult.finalBankroll, 0.0)
+
+            // Martingale resets stake after win
+            let outcomes = [2, 2, 1, 1] // Loss (-10), Loss (-20), Win (+40), Win (+10)
+            var idx = 0
+            let resetConfig = RouletteSimulationConfig(
+                variant: .mini19,
+                strategy: .martingale,
+                betColor: .red,
+                startingBankroll: 500,
+                baseStake: 10,
+                tableLimit: 500,
+                spinCount: 4
+            )
+            let resetResult = RouletteSimulator.run(config: resetConfig) { _ in
+                let pocket = outcomes[idx]
+                idx += 1
+                return pocket
+            }
+            try expectApprox(resetResult.finalBankroll, 520.0)
+            try expectApprox(resetResult.maxDrawdown, 30.0)
+            try expectEqual(resetResult.longestLossStreak, 2)
+        }
+
+        runner.run("ValueBetSimulator handles Half Kelly compounding, drawdowns, and negative-EV protection") {
+            let rolls = [0.8, 0.8, 0.2, 0.2] // Loss, Loss, Win, Win at 50%
+            var idx = 0
+            let kellyConfig = ValueBetSimulationConfig(
+                startingBankroll: 1000,
+                decimalOdds: 2.25,
+                winProbabilityPercent: 50,
+                fixedStake: 100,
+                sizingMode: .halfKelly,
+                betCount: 4
+            )
+            let kellyResult = ValueBetSimulator.run(config: kellyConfig) {
+                let value = rolls[idx]
+                idx += 1
+                return value
+            }
+            try expect(!kellyResult.skippedDueToNoEdge, "Positive EV should not skip")
+            try expectEqual(kellyResult.completedBets, 4)
+            try expectEqual(kellyResult.wins, 2)
+            try expectEqual(kellyResult.losses, 2)
+            try expectEqual(kellyResult.longestLossStreak, 2)
+            // Half Kelly = 5%: 1000 -> 950 -> 902.5 -> 958.90625 -> 1018.83789
+            try expectApprox(kellyResult.lowestBankroll, 902.50, tolerance: 0.05)
+            try expectApprox(kellyResult.maxDrawdown, 97.50, tolerance: 0.05)
+            try expectApprox(kellyResult.finalBankroll, 1018.84, tolerance: 0.05)
+
+            // Negative EV with Kelly skips all bets
+            let negKellyConfig = ValueBetSimulationConfig(
+                startingBankroll: 1000,
+                decimalOdds: 1.90,
+                winProbabilityPercent: 50,
+                fixedStake: 100,
+                sizingMode: .halfKelly,
+                betCount: 200
+            )
+            let skipped = ValueBetSimulator.run(config: negKellyConfig) { 0.9 }
+            try expect(skipped.skippedDueToNoEdge, "Half Kelly must skip negative-EV bets")
+            try expectApprox(skipped.finalBankroll, 1000.0)
+            try expectApprox(skipped.totalWagered, 0.0)
+
+            // Negative EV fixed stake all losses goes bankrupt at bet 10
+            let fixedRuinConfig = ValueBetSimulationConfig(
+                startingBankroll: 1000,
+                decimalOdds: 1.90,
+                winProbabilityPercent: 50,
+                fixedStake: 100,
+                sizingMode: .fixedStake,
+                betCount: 200
+            )
+            let fixedRuin = ValueBetSimulator.run(config: fixedRuinConfig) { 0.9 }
+            try expect(fixedRuin.wentBankrupt, "10 straight $100 losses on $1000 must go bankrupt")
+            try expectEqual(fixedRuin.completedBets, 10)
+            try expectApprox(fixedRuin.finalBankroll, 0.0)
+        }
+
+        runner.runMainActor("Gambler's Fallacy streak notice and ViewModel simulation triggers work accurately") {
+            let rouletteVM = RouletteViewModel(
+                initialBalance: 100,
+                variant: .mini19,
+                hapticsEnabled: false,
+                randomPocketProvider: { _ in 1 }, // Red
+                randomOffsetProvider: { 0.5 },
+                randomExtraSpinsProvider: { 4 }
+            )
+
+            for spin in 1...4 {
+                rouletteVM.addQuickChip(5)
+                rouletteVM.placeBet(on: .red)
+                rouletteVM.spinWheel(reduceMotion: true, settleImmediately: true)
+                if spin < 4 {
+                    try expectEqual(rouletteVM.gamblersFallacyNotice, nil, "Notice should not fire before 4 consecutive Red/Black")
+                }
+            }
+
+            guard let miniNotice = rouletteVM.gamblersFallacyNotice else {
+                throw AssertionFailure(description: "Expected Gambler's Fallacy notice after 4 Reds")
+            }
+            try expect(miniNotice.headline.contains("4 Red"), "Headline should mention 4 Red streak")
+            try expect(miniNotice.explanation.contains("9/19"), "Mini 19 notice should cite 9/19")
+            try expect(miniNotice.explanation.contains("47.4%"), "Mini 19 notice should cite 47.4%")
+            try expect(!miniNotice.explanation.contains("%%"), "Notice must not double-format percent sign")
+
+            rouletteVM.selectVariant(.european37)
+            guard let euroNotice = rouletteVM.gamblersFallacyNotice else {
+                throw AssertionFailure(description: "Expected updated notice after switching to European 37")
+            }
+            try expect(euroNotice.explanation.contains("18/37"), "European 37 notice should cite 18/37")
+            try expect(euroNotice.explanation.contains("48.6%"), "European 37 notice should cite 48.6%")
+
+            rouletteVM.runSimulation()
+            try expect(rouletteVM.simulationResult != nil, "Simulation result should populate")
+            try expectEqual(rouletteVM.simulationRunID, 1)
+
+            let valueVM = ValueBetViewModel(randomUnitProvider: { 0.25 })
+            valueVM.applyPreset(ValueBetPreset.defaults[1]) // +EV Underdog
+            valueVM.runVarianceSimulation()
+            try expect(valueVM.varianceResult != nil, "Variance result should populate")
+            try expectEqual(valueVM.varianceRunID, 1)
+        }
+
         // MARK: - HomeViewModel
 
         runner.runMainActor("HomeViewModel slide navigation and copy checks") {
