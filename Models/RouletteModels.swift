@@ -74,17 +74,6 @@ enum RouletteColor: String, CaseIterable, Identifiable, Equatable {
             return AppTheme.canvas
         }
     }
-
-    var badgeTextColor: Color {
-        switch self {
-        case .red:
-            return AppTheme.lossText
-        case .black:
-            return AppTheme.textSecondary
-        case .green:
-            return AppTheme.emerald
-        }
-    }
 }
 
 struct RouletteBets: Equatable {

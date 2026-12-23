@@ -9,7 +9,7 @@ final class RouletteViewModel: ObservableObject {
     @Published var betAmountText: String = ""
     @Published private(set) var isBankrupt: Bool = false
     @Published var isBankruptModalPresented: Bool = false
-    @Published var isHowToPlayPresented: Bool = true
+    @Published var isHowToPlayPresented: Bool = false
     @Published private(set) var betHistory: [BetRecord] = []
     @Published private(set) var lastSpin: BetRecord? = nil
     @Published private(set) var wheelDegree: Double = 0.0

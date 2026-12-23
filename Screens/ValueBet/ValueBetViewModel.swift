@@ -6,6 +6,12 @@ final class ValueBetViewModel: ObservableObject {
     @Published var odds: String = ""
     @Published var probability: String = ""
 
+    let presets: [ValueBetPreset]
+
+    init(presets: [ValueBetPreset] = ValueBetPreset.defaults) {
+        self.presets = presets
+    }
+
     var evaluation: ValueBetEvaluation {
         ValueBetCalculator.evaluate(
             stakeText: stake,
@@ -25,6 +31,18 @@ final class ValueBetViewModel: ObservableObject {
         !stake.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !odds.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !probability.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func isPresetActive(_ preset: ValueBetPreset) -> Bool {
+        stake.trimmingCharacters(in: .whitespacesAndNewlines) == preset.stake
+            && odds.trimmingCharacters(in: .whitespacesAndNewlines) == preset.odds
+            && probability.trimmingCharacters(in: .whitespacesAndNewlines) == preset.probability
+    }
+
+    func applyPreset(_ preset: ValueBetPreset) {
+        stake = preset.stake
+        odds = preset.odds
+        probability = preset.probability
     }
 
     func reset() {
