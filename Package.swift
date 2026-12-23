@@ -38,7 +38,7 @@ let package = Package(
         .executableTarget(
             name: "AppModule",
             path: ".",
-            exclude: ["Tests"]
+            exclude: ["Tests", "Screenshots"]
         )
     ]
 )
