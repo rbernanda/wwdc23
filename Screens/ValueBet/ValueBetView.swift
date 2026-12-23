@@ -15,6 +15,12 @@ struct ValueBetView: View {
         ("3", "Send fair odds to EV", "Tap Test in EV on any outcome to see how much negative EV the bookmaker's vig introduces.")
     ]
 
+    private let varianceSteps: [(number: String, title: String, detail: String)] = [
+        ("1", "Use your current bet or a preset", "Simulates repeated bets using the odds, probability, and bankroll from your EV calculator."),
+        ("2", "Compare Fixed Stake vs. Kelly", "See how Half Kelly protects against ruin while oversized fixed stakes can wipe out even a +EV bet."),
+        ("3", "Run multiple times", "Notice how identical probabilities produce very different paths and drawdowns over 200 to 500 bets.")
+    ]
+
     var body: some View {
         GeometryReader { geometry in
             let isWide = geometry.size.width >= AppTheme.Layout.wideBreakpoint
@@ -22,15 +28,15 @@ struct ValueBetView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     toolModePicker
-                        .frame(maxWidth: isWide ? 420 : AppTheme.Layout.readableMaxWidth)
+                        .frame(maxWidth: isWide ? 540 : AppTheme.Layout.readableMaxWidth)
 
                     if isWide {
                         HStack(alignment: .top, spacing: 40) {
                             activeCalculatorCard
-                                .frame(maxWidth: 460)
+                                .frame(maxWidth: 480)
 
                             guideSection
-                                .frame(maxWidth: 460, alignment: .leading)
+                                .frame(maxWidth: 440, alignment: .leading)
                         }
                         .frame(maxWidth: .infinity)
                     } else {
@@ -57,14 +63,16 @@ struct ValueBetView: View {
                 Button {
                     viewModel.activeTool = tool
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         if isSelected {
                             Image(systemName: "checkmark")
-                                .font(.caption.bold())
+                                .font(.caption2.bold())
                                 .accessibilityHidden(true)
                         }
                         Text(tool.title)
-                            .font(.subheadline.bold())
+                            .font(.caption.bold())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
                     .foregroundColor(isSelected ? AppTheme.canvas : AppTheme.textPrimary)
                     .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
@@ -76,7 +84,7 @@ struct ValueBetView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Switch to \(tool.title) calculator")
+                .accessibilityLabel("Switch to \(tool.title)")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
@@ -89,32 +97,56 @@ struct ValueBetView: View {
             ValueBetCalculatorCard(viewModel: viewModel, showKellySection: true)
         case .bookmakerVig:
             VigCalculatorCard(viewModel: viewModel)
+        case .varianceLab:
+            ValueBetVarianceView(viewModel: viewModel)
         }
     }
 
     private var guideHeader: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(
-                viewModel.activeTool == .evAndKelly
-                    ? "Value Bet & Bankroll Sizing"
-                    : "Bookmaker Vig & No-Vig Odds"
-            )
-            .font(.largeTitle.bold())
-            .foregroundColor(AppTheme.textPrimary)
+            Text(guideTitle)
+                .font(.largeTitle.bold())
+                .foregroundColor(AppTheme.textPrimary)
 
-            Text(
-                viewModel.activeTool == .evAndKelly
-                    ? "Measure expected value across odds formats and check whether your stake fits disciplined Kelly bankroll limits."
-                    : "Strip out a bookmaker's built-in margin to uncover the fair market probabilities behind any 2-way or 3-way line."
-            )
-            .font(.body)
-            .foregroundColor(AppTheme.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
+            Text(guideSubtitle)
+                .font(.body)
+                .foregroundColor(AppTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var guideTitle: String {
+        switch viewModel.activeTool {
+        case .evAndKelly:
+            return "Value Bet & Bankroll Sizing"
+        case .bookmakerVig:
+            return "Bookmaker Vig & No-Vig Odds"
+        case .varianceLab:
+            return "Long-Run Variance & Drawdowns"
+        }
+    }
+
+    private var guideSubtitle: String {
+        switch viewModel.activeTool {
+        case .evAndKelly:
+            return "Measure expected value across odds formats and check whether your stake fits disciplined Kelly bankroll limits."
+        case .bookmakerVig:
+            return "Strip out a bookmaker's built-in margin to uncover the fair market probabilities behind any 2-way or 3-way line."
+        case .varianceLab:
+            return "Even with a real statistical edge, random losing streaks create painful bankroll swings. Simulate 200 or 500 bets to see why sizing matters."
         }
     }
 
     private var stepsSection: some View {
-        let activeSteps = viewModel.activeTool == .evAndKelly ? evSteps : vigSteps
+        let activeSteps: [(number: String, title: String, detail: String)]
+        switch viewModel.activeTool {
+        case .evAndKelly:
+            activeSteps = evSteps
+        case .bookmakerVig:
+            activeSteps = vigSteps
+        case .varianceLab:
+            activeSteps = varianceSteps
+        }
 
         return VStack(alignment: .leading, spacing: 14) {
             ForEach(activeSteps, id: \.number) { step in
@@ -143,11 +175,12 @@ struct ValueBetView: View {
 
     private var formulaCallout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Formulas")
+            Text("Key Math")
                 .font(.caption.weight(.semibold))
                 .foregroundColor(AppTheme.amber)
 
-            if viewModel.activeTool == .evAndKelly {
+            switch viewModel.activeTool {
+            case .evAndKelly:
                 Text("EV = (Win % x Profit) - (Loss % x Stake)")
                     .font(.subheadline.monospacedDigit())
                     .foregroundColor(AppTheme.textPrimary)
@@ -160,7 +193,8 @@ struct ValueBetView: View {
                     .font(.footnote)
                     .foregroundColor(AppTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else {
+
+            case .bookmakerVig:
                 Text("Overround = (Sum of 1 / Odds) - 1")
                     .font(.subheadline.monospacedDigit())
                     .foregroundColor(AppTheme.textPrimary)
@@ -170,6 +204,16 @@ struct ValueBetView: View {
                     .foregroundColor(AppTheme.textPrimary)
 
                 Text("Bookmaker hold equals 1 - (1 / Total Implied). Removing overround proportionally reveals the no-vig fair price.")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+            case .varianceLab:
+                Text("Max Drawdown = Peak Bankroll - Subsequent Low")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundColor(AppTheme.textPrimary)
+
+                Text("Expected value describes the long-run average, not a smooth straight line. Over-betting magnifies drawdowns faster than it grows returns.")
                     .font(.footnote)
                     .foregroundColor(AppTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

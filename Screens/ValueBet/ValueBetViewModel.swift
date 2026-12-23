@@ -3,6 +3,7 @@ import Foundation
 enum ValueBetTool: String, CaseIterable, Identifiable, Equatable, Sendable {
     case evAndKelly
     case bookmakerVig
+    case varianceLab
 
     var id: String { rawValue }
 
@@ -12,6 +13,8 @@ enum ValueBetTool: String, CaseIterable, Identifiable, Equatable, Sendable {
             return "EV & Kelly"
         case .bookmakerVig:
             return "Bookmaker Vig"
+        case .varianceLab:
+            return "Variance Sim"
         }
     }
 }
@@ -33,15 +36,24 @@ final class ValueBetViewModel: ObservableObject {
     @Published var vigSideBOdds: String = ""
     @Published var vigSideCOdds: String = ""
 
+    // Long-Run Variance Simulator state
+    @Published var varianceSizingMode: ValueBetSizingMode = .halfKelly
+    @Published var varianceBetCount: Int = 200
+    @Published private(set) var varianceResult: ValueBetSimulationResult? = nil
+    @Published private(set) var varianceRunID: Int = 0
+
     let presets: [ValueBetPreset]
     let vigPresets: [VigPreset]
+    private let randomUnitProvider: () -> Double
 
     init(
         presets: [ValueBetPreset] = ValueBetPreset.defaults,
-        vigPresets: [VigPreset] = VigPreset.defaults
+        vigPresets: [VigPreset] = VigPreset.defaults,
+        randomUnitProvider: @escaping () -> Double = { Double.random(in: 0.0..<1.0) }
     ) {
         self.presets = presets
         self.vigPresets = vigPresets
+        self.randomUnitProvider = randomUnitProvider
     }
 
     var evaluation: ValueBetEvaluation {
@@ -171,11 +183,39 @@ final class ValueBetViewModel: ObservableObject {
         activeTool = .evAndKelly
     }
 
+    var simulationStartingBankroll: Double {
+        if let parsed = ValueBetCalculator.parseNumber(bankroll), parsed > 0 {
+            return parsed
+        }
+        return 1000.0
+    }
+
+    func runVarianceSimulation() {
+        guard case .calculated(let bet) = evaluation else {
+            varianceResult = nil
+            return
+        }
+        let config = ValueBetSimulationConfig(
+            startingBankroll: simulationStartingBankroll,
+            decimalOdds: bet.decimalOdds,
+            winProbabilityPercent: bet.winProbabilityPercent,
+            fixedStake: bet.stake,
+            sizingMode: varianceSizingMode,
+            betCount: varianceBetCount
+        )
+        varianceResult = ValueBetSimulator.run(
+            config: config,
+            randomUnitProvider: randomUnitProvider
+        )
+        varianceRunID += 1
+    }
+
     func reset() {
         stake = ""
         odds = ""
         probability = ""
         bankroll = ""
+        varianceResult = nil
     }
 
     func resetVig() {
