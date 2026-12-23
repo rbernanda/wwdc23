@@ -1,18 +1,27 @@
 import Foundation
 
-enum ValueBetValidationError: Equatable, Identifiable {
+enum ValueBetValidationError: Equatable, Identifiable, Sendable {
     case invalidStake
-    case invalidOdds
+    case invalidOdds(OddsFormat)
     case invalidProbability
 
-    var id: Self { self }
+    var id: String {
+        switch self {
+        case .invalidStake:
+            return "invalidStake"
+        case .invalidOdds(let format):
+            return "invalidOdds-\(format.rawValue)"
+        case .invalidProbability:
+            return "invalidProbability"
+        }
+    }
 
     var message: String {
         switch self {
         case .invalidStake:
             return "Enter a stake greater than $0."
-        case .invalidOdds:
-            return "Enter decimal odds greater than 1.00 (for example, 1.90 or 2.10)."
+        case .invalidOdds(let format):
+            return format.validationMessage
         case .invalidProbability:
             return "Enter a probability between 0% and 100%."
         }
@@ -23,42 +32,50 @@ struct ValueBetPreset: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     let stake: String
-    let odds: String
+    let decimalOdds: Double
     let probability: String
+
+    var odds: String {
+        OddsFormat.decimal.format(decimalOdds: decimalOdds)
+    }
+
+    func formattedOdds(in format: OddsFormat) -> String {
+        format.format(decimalOdds: decimalOdds)
+    }
 
     static let defaults: [ValueBetPreset] = [
         ValueBetPreset(
             id: "bookmaker-vig",
             title: "Bookmaker Vig",
             stake: "100",
-            odds: "1.90",
+            decimalOdds: 1.90,
             probability: "50"
         ),
         ValueBetPreset(
             id: "positive-underdog",
             title: "+EV Underdog",
             stake: "100",
-            odds: "2.25",
+            decimalOdds: 2.25,
             probability: "50"
         ),
         ValueBetPreset(
             id: "roulette-red",
             title: "Roulette Red",
             stake: "100",
-            odds: "2.00",
+            decimalOdds: 2.00,
             probability: "47.37"
         ),
         ValueBetPreset(
             id: "fair-coin",
             title: "Fair Coin",
             stake: "100",
-            odds: "2.00",
+            decimalOdds: 2.00,
             probability: "50"
         )
     ]
 }
 
-struct ValueBetResult: Equatable {
+struct ValueBetResult: Equatable, Sendable {
     let stake: Double
     let decimalOdds: Double
     let winProbabilityPercent: Double
@@ -83,7 +100,7 @@ struct ValueBetResult: Equatable {
     }
 }
 
-enum ValueBetEvaluation: Equatable {
+enum ValueBetEvaluation: Equatable, Sendable {
     case incomplete
     case invalid([ValueBetValidationError])
     case calculated(ValueBetResult)
@@ -100,12 +117,13 @@ enum ValueBetCalculator {
         return value
     }
 
-    /// Evaluates expected value for European decimal odds:
-    /// EV = p * (odds - 1) * stake - (1 - p) * stake
+    /// Evaluates expected value using odds in the chosen format:
+    /// EV = p * (decimalOdds - 1) * stake - (1 - p) * stake
     static func evaluate(
         stakeText: String,
         oddsText: String,
-        probabilityText: String
+        probabilityText: String,
+        oddsFormat: OddsFormat = .decimal
     ) -> ValueBetEvaluation {
         let trimmedStake = stakeText.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedOdds = oddsText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -124,10 +142,10 @@ enum ValueBetCalculator {
 
         var parsedOdds: Double?
         if !trimmedOdds.isEmpty {
-            if let odds = parseNumber(trimmedOdds), odds > 1.0 {
+            if let odds = oddsFormat.parseToDecimalOdds(trimmedOdds) {
                 parsedOdds = odds
             } else {
-                errors.append(.invalidOdds)
+                errors.append(.invalidOdds(oddsFormat))
             }
         }
 

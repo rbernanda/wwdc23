@@ -5,14 +5,18 @@ struct ValueBetCalculatorCard: View {
         case stake
         case odds
         case probability
+        case bankroll
     }
 
     @ObservedObject var viewModel: ValueBetViewModel
     var showResetButton: Bool = true
+    var showKellySection: Bool = false
     @FocusState private var focusedField: InputField?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            oddsFormatSelector
+
             if !viewModel.presets.isEmpty {
                 presetSection
             }
@@ -23,27 +27,43 @@ struct ValueBetCalculatorCard: View {
                     iconName: "dollarsign",
                     placeholder: "100",
                     field: .stake,
+                    keyboardType: .decimalPad,
                     text: $viewModel.stake
                 )
 
-                inputField(
-                    label: "Decimal odds offered by the bookmaker",
-                    iconName: "arrow.up.right",
-                    placeholder: "2.10",
-                    field: .odds,
-                    text: $viewModel.odds
-                )
+                VStack(alignment: .leading, spacing: 6) {
+                    inputField(
+                        label: viewModel.oddsFormat.inputLabel,
+                        iconName: "arrow.up.right",
+                        placeholder: viewModel.oddsFormat.placeholder,
+                        field: .odds,
+                        keyboardType: viewModel.oddsFormat == .decimal ? .decimalPad : .numbersAndPunctuation,
+                        text: $viewModel.odds
+                    )
+
+                    if let decimalOdds = viewModel.parsedDecimalOdds {
+                        Text(viewModel.oddsFormat.alternativeSummary(forDecimalOdds: decimalOdds))
+                            .font(.caption.monospacedDigit())
+                            .foregroundColor(AppTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
 
                 inputField(
                     label: "Your estimated true probability (%)",
                     iconName: "percent",
                     placeholder: "50",
                     field: .probability,
+                    keyboardType: .decimalPad,
                     text: $viewModel.probability
                 )
             }
 
             resultSection
+
+            if showKellySection {
+                kellySection
+            }
 
             if showResetButton && viewModel.hasAnyInput {
                 Button {
@@ -70,6 +90,47 @@ struct ValueBetCalculatorCard: View {
                 Spacer()
                 Button("Done") {
                     focusedField = nil
+                }
+            }
+        }
+    }
+
+    private var oddsFormatSelector: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Odds format")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(AppTheme.textSecondary)
+
+            HStack(spacing: 8) {
+                ForEach(OddsFormat.allCases) { format in
+                    let isSelected = viewModel.oddsFormat == format
+                    Button {
+                        focusedField = nil
+                        viewModel.setOddsFormat(format)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.caption2.bold())
+                                    .accessibilityHidden(true)
+                            }
+                            Text(format.displayName)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                        .foregroundColor(isSelected ? AppTheme.canvas : AppTheme.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: AppTheme.Layout.minimumTapTarget)
+                        .background(isSelected ? AppTheme.amber : AppTheme.elevatedSurface)
+                        .cornerRadius(AppTheme.CornerRadius.control)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                                .stroke(isSelected ? AppTheme.amber : AppTheme.border, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Odds format: \(format.displayName)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
@@ -111,7 +172,7 @@ struct ValueBetCalculatorCard: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Load scenario: \(preset.title)")
-                        .accessibilityValue("Stake $\(preset.stake), odds \(preset.odds), probability \(preset.probability)%")
+                        .accessibilityValue("Stake $\(preset.stake), odds \(preset.formattedOdds(in: viewModel.oddsFormat)), probability \(preset.probability)%")
                         .accessibilityAddTraits(isActive ? .isSelected : [])
                     }
                 }
@@ -124,6 +185,7 @@ struct ValueBetCalculatorCard: View {
         iconName: String,
         placeholder: String,
         field: InputField,
+        keyboardType: UIKeyboardType,
         text: Binding<String>
     ) -> some View {
         let isFocused = focusedField == field
@@ -140,7 +202,7 @@ struct ValueBetCalculatorCard: View {
                     .accessibilityHidden(true)
 
                 TextField(placeholder, text: text)
-                    .keyboardType(.decimalPad)
+                    .keyboardType(keyboardType)
                     .foregroundColor(AppTheme.textPrimary)
                     .focused($focusedField, equals: field)
                     .accessibilityLabel(label)
@@ -160,7 +222,7 @@ struct ValueBetCalculatorCard: View {
     private var resultSection: some View {
         switch viewModel.evaluation {
         case .incomplete:
-            Text("Enter a stake, decimal odds above 1.00, and a probability from 0% to 100% to calculate expected value.")
+            Text("Enter a stake, valid \(viewModel.oddsFormat.displayName.lowercased()) odds, and a probability from 0% to 100% to calculate expected value.")
                 .font(.footnote)
                 .foregroundColor(AppTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -214,6 +276,168 @@ struct ValueBetCalculatorCard: View {
                 foregroundColor: bannerForeground(for: result),
                 showsBorder: !result.isPositiveValue && !result.isNegativeValue
             )
+        }
+    }
+
+    private var kellySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Rectangle()
+                .fill(AppTheme.border.opacity(0.4))
+                .frame(height: 1)
+                .padding(.vertical, 2)
+
+            Text("Bankroll & Kelly Sizing (Optional)")
+                .font(.subheadline.bold())
+                .foregroundColor(AppTheme.textPrimary)
+
+            inputField(
+                label: "Total bankroll ($)",
+                iconName: "banknote",
+                placeholder: "1000",
+                field: .bankroll,
+                keyboardType: .decimalPad,
+                text: $viewModel.bankroll
+            )
+
+            switch viewModel.kellyEvaluation {
+            case .empty:
+                Text("Add your total bankroll to see Quarter, Half, and Full Kelly stake recommendations.")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+            case .invalidBankroll:
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(AppTheme.lossText)
+                        .accessibilityHidden(true)
+                    Text("Enter a bankroll greater than $0.")
+                        .font(.footnote)
+                        .foregroundColor(AppTheme.lossText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+
+            case .waitingForBet:
+                Text("Complete Stake, Odds, and Probability above to calculate Kelly sizing.")
+                    .font(.footnote)
+                    .foregroundColor(AppTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+            case .calculated(let kelly):
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        kellyTierButton(
+                            title: "1/4 Kelly",
+                            stake: kelly.quarterKellyStake,
+                            fraction: kelly.quarterKellyFraction,
+                            enabled: kelly.hasPositiveEdge
+                        )
+                        kellyTierButton(
+                            title: "1/2 Kelly",
+                            stake: kelly.halfKellyStake,
+                            fraction: kelly.halfKellyFraction,
+                            enabled: kelly.hasPositiveEdge
+                        )
+                        kellyTierButton(
+                            title: "Full Kelly",
+                            stake: kelly.fullKellyStake,
+                            fraction: kelly.fullKellyFraction,
+                            enabled: kelly.hasPositiveEdge
+                        )
+                    }
+
+                    kellyRiskCallout(kelly)
+                }
+            }
+        }
+    }
+
+    private func kellyTierButton(
+        title: String,
+        stake: Double,
+        fraction: Double,
+        enabled: Bool
+    ) -> some View {
+        Button {
+            focusedField = nil
+            viewModel.applyKellyStake(stake)
+        } label: {
+            VStack(spacing: 2) {
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(AppTheme.textSecondary)
+                Text(AppTheme.formatCurrency(stake))
+                    .font(.caption.bold().monospacedDigit())
+                    .foregroundColor(AppTheme.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(AppTheme.formatPercent(fraction * 100.0))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundColor(enabled ? AppTheme.emerald : AppTheme.textSecondary)
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(AppTheme.elevatedSurface)
+            .cornerRadius(AppTheme.CornerRadius.control)
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                    .stroke(AppTheme.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1.0 : 0.45)
+        .disabled(!enabled)
+        .accessibilityLabel("Apply \(title) stake: \(AppTheme.formatCurrency(stake)), \(AppTheme.formatPercent(fraction * 100.0)) of bankroll")
+    }
+
+    private func kellyRiskCallout(_ kelly: KellyResult) -> some View {
+        let color = riskAccentColor(for: kelly.riskLevel)
+        let icon = riskIconName(for: kelly.riskLevel)
+
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .foregroundColor(color)
+                    .accessibilityHidden(true)
+                Text("\(kelly.riskLevel.title) · Stake is \(AppTheme.formatPercent(kelly.currentStakePercentOfBankroll)) of bankroll")
+                    .font(.caption.bold().monospacedDigit())
+                    .foregroundColor(color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text(kelly.riskLevel.explanation)
+                .font(.footnote)
+                .foregroundColor(AppTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppTheme.elevatedSurface)
+        .cornerRadius(AppTheme.CornerRadius.control)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func riskAccentColor(for level: KellyRiskLevel) -> Color {
+        switch level {
+        case .conservative:
+            return AppTheme.emerald
+        case .optimalToAggressive:
+            return AppTheme.amber
+        case .noEdge, .overBetting, .severeRuinRisk:
+            return AppTheme.lossText
+        }
+    }
+
+    private func riskIconName(for level: KellyRiskLevel) -> String {
+        switch level {
+        case .conservative:
+            return "checkmark.shield.fill"
+        case .optimalToAggressive:
+            return "gauge.medium"
+        case .noEdge, .overBetting, .severeRuinRisk:
+            return "exclamationmark.triangle.fill"
         }
     }
 

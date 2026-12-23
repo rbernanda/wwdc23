@@ -121,7 +121,11 @@ struct AppTestsMain {
             )
             try expectEqual(
                 ValueBetCalculator.evaluate(stakeText: "0", oddsText: "1.0", probabilityText: "105"),
-                .invalid([.invalidStake, .invalidOdds, .invalidProbability])
+                .invalid([.invalidStake, .invalidOdds(.decimal), .invalidProbability])
+            )
+            try expectEqual(
+                ValueBetCalculator.evaluate(stakeText: "100", oddsText: "+50", probabilityText: "50", oddsFormat: .american),
+                .invalid([.invalidOdds(.american)])
             )
             try expectEqual(
                 ValueBetCalculator.evaluate(stakeText: "-10", oddsText: "2.0", probabilityText: "-1"),
@@ -149,6 +153,165 @@ struct AppTestsMain {
             vm.reset()
             try expect(!vm.hasAnyInput, "Expected inputs cleared after reset")
             try expectEqual(vm.expectedValue, 0.0)
+        }
+
+        // MARK: - OddsFormat, KellyCriterion, and VigCalculator
+
+        runner.run("OddsFormat converts accurately between Decimal, American, and Fractional") {
+            try expectApprox(OddsFormat.decimal.parseToDecimalOdds("1,90") ?? 0, 1.90, tolerance: 0.0001)
+            try expectApprox(OddsFormat.american.parseToDecimalOdds("+125") ?? 0, 2.25, tolerance: 0.0001)
+            try expectApprox(OddsFormat.american.parseToDecimalOdds("-110") ?? 0, 1.9091, tolerance: 0.001)
+            try expectApprox(OddsFormat.american.parseToDecimalOdds("-200") ?? 0, 1.50, tolerance: 0.0001)
+            try expectApprox(OddsFormat.american.parseToDecimalOdds("+100") ?? 0, 2.00, tolerance: 0.0001)
+            try expectApprox(OddsFormat.american.parseToDecimalOdds("-100") ?? 0, 2.00, tolerance: 0.0001)
+            try expectEqual(OddsFormat.american.parseToDecimalOdds("0"), nil)
+            try expectEqual(OddsFormat.american.parseToDecimalOdds("-99"), nil)
+            try expectEqual(OddsFormat.american.parseToDecimalOdds("50"), nil)
+
+            try expectApprox(OddsFormat.fractional.parseToDecimalOdds("9/10") ?? 0, 1.90, tolerance: 0.0001)
+            try expectApprox(OddsFormat.fractional.parseToDecimalOdds("5/4") ?? 0, 2.25, tolerance: 0.0001)
+            try expectApprox(OddsFormat.fractional.parseToDecimalOdds("1/1") ?? 0, 2.00, tolerance: 0.0001)
+            try expectEqual(OddsFormat.fractional.parseToDecimalOdds("5/0"), nil)
+            try expectEqual(OddsFormat.fractional.parseToDecimalOdds("0/5"), nil)
+            try expectEqual(OddsFormat.fractional.parseToDecimalOdds("2.5"), nil)
+
+            try expectEqual(OddsFormat.american.format(decimalOdds: 2.25), "+125")
+            try expectEqual(OddsFormat.american.format(decimalOdds: 1.90), "-111")
+            try expectEqual(OddsFormat.american.format(decimalOdds: 1.50), "-200")
+            try expectEqual(OddsFormat.fractional.format(decimalOdds: 2.25), "5/4")
+            try expectEqual(OddsFormat.fractional.format(decimalOdds: 1.90), "9/10")
+            try expectEqual(OddsFormat.fractional.format(decimalOdds: 1.9091), "10/11")
+
+            guard case .calculated(let decRes) = ValueBetCalculator.evaluate(stakeText: "100", oddsText: "2.25", probabilityText: "50", oddsFormat: .decimal),
+                  case .calculated(let amRes) = ValueBetCalculator.evaluate(stakeText: "100", oddsText: "+125", probabilityText: "50", oddsFormat: .american),
+                  case .calculated(let frRes) = ValueBetCalculator.evaluate(stakeText: "100", oddsText: "5/4", probabilityText: "50", oddsFormat: .fractional) else {
+                throw AssertionFailure(description: "Expected identical EV calculation across all three odds formats")
+            }
+            try expectApprox(decRes.expectedValue, 12.50)
+            try expectApprox(amRes.expectedValue, 12.50)
+            try expectApprox(frRes.expectedValue, 12.50)
+        }
+
+        runner.run("KellyCalculator computes fractions, stakes, and over-betting risk tiers") {
+            let positiveBet = ValueBetCalculator.evaluate(stakeText: "40", oddsText: "2.25", probabilityText: "50")
+            try expectEqual(KellyCalculator.evaluate(bankrollText: "", betEvaluation: positiveBet), .empty)
+            try expectEqual(KellyCalculator.evaluate(bankrollText: "0", betEvaluation: positiveBet), .invalidBankroll)
+            try expectEqual(KellyCalculator.evaluate(bankrollText: "1000", betEvaluation: .incomplete), .waitingForBet)
+
+            guard case .calculated(let conservative) = KellyCalculator.evaluate(bankrollText: "1000", betEvaluation: positiveBet) else {
+                throw AssertionFailure(description: "Expected calculated Kelly result")
+            }
+            try expectApprox(conservative.fullKellyFraction, 0.10, tolerance: 0.0001)
+            try expectApprox(conservative.fullKellyStake, 100.0)
+            try expectApprox(conservative.halfKellyStake, 50.0)
+            try expectApprox(conservative.quarterKellyStake, 25.0)
+            try expectEqual(conservative.riskLevel, .conservative)
+
+            let aggressiveBet = ValueBetCalculator.evaluate(stakeText: "80", oddsText: "2.25", probabilityText: "50")
+            guard case .calculated(let aggressive) = KellyCalculator.evaluate(bankrollText: "1000", betEvaluation: aggressiveBet) else {
+                throw AssertionFailure(description: "Expected aggressive Kelly result")
+            }
+            try expectEqual(aggressive.riskLevel, .optimalToAggressive)
+
+            let overBet = ValueBetCalculator.evaluate(stakeText: "150", oddsText: "2.25", probabilityText: "50")
+            guard case .calculated(let over) = KellyCalculator.evaluate(bankrollText: "1000", betEvaluation: overBet) else {
+                throw AssertionFailure(description: "Expected over-betting Kelly result")
+            }
+            try expectEqual(over.riskLevel, .overBetting)
+
+            let ruinBet = ValueBetCalculator.evaluate(stakeText: "250", oddsText: "2.25", probabilityText: "50")
+            guard case .calculated(let ruin) = KellyCalculator.evaluate(bankrollText: "1000", betEvaluation: ruinBet) else {
+                throw AssertionFailure(description: "Expected severe ruin risk Kelly result")
+            }
+            try expectEqual(ruin.riskLevel, .severeRuinRisk)
+
+            let negativeBet = ValueBetCalculator.evaluate(stakeText: "50", oddsText: "1.90", probabilityText: "50")
+            guard case .calculated(let noEdge) = KellyCalculator.evaluate(bankrollText: "1000", betEvaluation: negativeBet) else {
+                throw AssertionFailure(description: "Expected no-edge Kelly result")
+            }
+            try expectEqual(noEdge.fullKellyFraction, 0.0)
+            try expectEqual(noEdge.fullKellyStake, 0.0)
+            try expectEqual(noEdge.riskLevel, .noEdge)
+        }
+
+        runner.run("VigCalculator computes 2-way, 3-way, American, and arbitrage markets accurately") {
+            guard case .calculated(let even190) = VigCalculator.evaluate(
+                marketType: .twoWay,
+                oddsInputs: ["1.90", "1.90"],
+                oddsFormat: .decimal
+            ) else {
+                throw AssertionFailure(description: "Expected calculated 2-way 1.90 vig result")
+            }
+            try expectApprox(even190.totalImpliedPercent, 105.26, tolerance: 0.02)
+            try expectApprox(even190.overroundPercent, 5.26, tolerance: 0.02)
+            try expectApprox(even190.bookmakerHoldPercent, 5.00, tolerance: 0.02)
+            try expectApprox(even190.outcomes[0].fairProbabilityPercent, 50.0, tolerance: 0.01)
+            try expectApprox(even190.outcomes[0].fairDecimalOdds, 2.00, tolerance: 0.01)
+
+            guard case .calculated(let std110) = VigCalculator.evaluate(
+                marketType: .twoWay,
+                oddsInputs: ["-110", "-110"],
+                oddsFormat: .american
+            ) else {
+                throw AssertionFailure(description: "Expected calculated American -110 vig result")
+            }
+            try expectApprox(std110.overroundPercent, 4.76, tolerance: 0.02)
+            try expectApprox(std110.bookmakerHoldPercent, 4.55, tolerance: 0.02)
+
+            guard case .calculated(let soccer) = VigCalculator.evaluate(
+                marketType: .threeWay,
+                oddsInputs: ["2.10", "3.40", "3.60"],
+                oddsFormat: .decimal
+            ) else {
+                throw AssertionFailure(description: "Expected calculated 3-way soccer vig result")
+            }
+            try expectEqual(soccer.outcomes.count, 3)
+            let fairSum = soccer.outcomes.map(\.fairProbabilityPercent).reduce(0.0, +)
+            try expectApprox(fairSum, 100.0, tolerance: 0.001)
+            try expectApprox(soccer.overroundPercent, 4.81, tolerance: 0.02)
+
+            guard case .calculated(let arb) = VigCalculator.evaluate(
+                marketType: .twoWay,
+                oddsInputs: ["2.10", "2.10"],
+                oddsFormat: .decimal
+            ) else {
+                throw AssertionFailure(description: "Expected calculated arbitrage result")
+            }
+            try expect(arb.isArbitrage, "2.10 / 2.10 should flag arbitrage")
+            try expectEqual(
+                VigCalculator.evaluate(marketType: .twoWay, oddsInputs: ["1.90", ""], oddsFormat: .decimal),
+                .incomplete
+            )
+        }
+
+        runner.runMainActor("ValueBetViewModel converts odds formats, applies Kelly stakes, and bridges Vig to EV") {
+            let vm = ValueBetViewModel()
+            vm.applyPreset(ValueBetPreset.defaults[1]) // +EV Underdog: $100, 2.25, 50%
+            vm.bankroll = "1000"
+            vm.setOddsFormat(.american)
+            try expectEqual(vm.odds, "+125")
+            vm.setOddsFormat(.fractional)
+            try expectEqual(vm.odds, "5/4")
+
+            if case .calculated(let kelly) = vm.kellyEvaluation {
+                vm.applyKellyStake(kelly.halfKellyStake)
+                try expectEqual(vm.stake, "50")
+            } else {
+                throw AssertionFailure(description: "Expected Kelly evaluation on view model")
+            }
+
+            vm.setOddsFormat(.decimal)
+            vm.activeTool = .bookmakerVig
+            vm.applyVigPreset(VigPreset.defaults[0]) // Even 1.90 / 1.90
+            try expect(vm.isVigPresetActive(VigPreset.defaults[0]), "Vig preset should show active")
+            if case .calculated(let vig) = vm.vigEvaluation {
+                vm.sendVigOutcomeToEVCalculator(vig.outcomes[0])
+                try expectEqual(vm.activeTool, .evAndKelly)
+                try expectEqual(vm.odds, "1.90")
+                try expectEqual(vm.probability, "50.0")
+            } else {
+                throw AssertionFailure(description: "Expected Vig evaluation on view model")
+            }
         }
 
         // MARK: - RouletteModels & Wheel Variants
