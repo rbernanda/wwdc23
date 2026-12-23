@@ -27,19 +27,19 @@ struct HowToPlayModal: View {
         ),
         InstructionStep(
             id: 2,
-            text: "Enter the dollar amount you want to wager in the Bet amount field.",
+            text: "Use quick chips (+$5, +$10, +$25, Max) or type an amount in the Bet amount field.",
             previewKind: .betAmount,
             previewDescription: "Example Bet amount input with $20 entered beside the Spin button"
         ),
         InstructionStep(
             id: 3,
-            text: "Tap Red (2x), Black (2x), or Green (18x) to place chips on one or more colors, then tap Spin. Your combined bets cannot exceed your available balance.",
+            text: "Tap Red, Black, or Green to place chips on one or more colors, switch wheel variants above the wheel if you want to compare house edges, then tap Spin.",
             previewKind: .colorButtons,
             previewDescription: "Example color bet tiles for Red 2x, Black 2x, and Green 18x"
         ),
         InstructionStep(
             id: 4,
-            text: "Use Clear to remove your current wagers, or Restart to reset your balance back to $100.",
+            text: "After spinning, use Rebet or 2x to repeat a wager quickly, Clear to remove table bets, or Restart to reset your balance back to $100.",
             previewKind: .clearRestart,
             previewDescription: "Example Clear and Restart controls"
         ),
