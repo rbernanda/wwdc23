@@ -3,6 +3,8 @@ import SwiftUI
 struct RouletteView: View {
     @ObservedObject var viewModel: RouletteViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("hasSeenRouletteHowToPlay") private var hasSeenHowToPlay: Bool = false
+    @FocusState private var isBetFieldFocused: Bool
 
     var body: some View {
         GeometryReader { geometry in
@@ -16,10 +18,28 @@ struct RouletteView: View {
                 }
             }
         }
+        .onAppear {
+            if !hasSeenHowToPlay {
+                viewModel.isHowToPlayPresented = true
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    isBetFieldFocused = false
+                }
+            }
+        }
         .sheet(isPresented: $viewModel.isBankruptModalPresented) {
             BankruptModal(onRestart: viewModel.restart)
         }
-        .sheet(isPresented: $viewModel.isHowToPlayPresented) {
+        .sheet(
+            isPresented: $viewModel.isHowToPlayPresented,
+            onDismiss: {
+                hasSeenHowToPlay = true
+            }
+        ) {
             HowToPlayModal()
         }
     }
@@ -121,7 +141,10 @@ struct RouletteView: View {
                         color: color,
                         betAmount: viewModel.bets.amount(for: color),
                         isDisabled: !viewModel.canPlaceBet,
-                        action: { viewModel.placeBet(on: color) }
+                        action: {
+                            isBetFieldFocused = false
+                            viewModel.placeBet(on: color)
+                        }
                     )
                 }
             }
@@ -136,6 +159,7 @@ struct RouletteView: View {
                     TextField("Bet amount", text: $viewModel.betAmountText)
                         .keyboardType(.numberPad)
                         .foregroundColor(AppTheme.textPrimary)
+                        .focused($isBetFieldFocused)
                         .disabled(viewModel.isBankrupt || viewModel.isSpinning)
                         .onChange(of: viewModel.betAmountText) { newValue in
                             viewModel.sanitizeBetAmountInput(newValue)
@@ -148,10 +172,14 @@ struct RouletteView: View {
                 .cornerRadius(AppTheme.CornerRadius.control)
                 .overlay(
                     RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                        .stroke(AppTheme.border, lineWidth: 1)
+                        .stroke(
+                            isBetFieldFocused ? AppTheme.amber : AppTheme.border,
+                            lineWidth: isBetFieldFocused ? 2 : 1
+                        )
                 )
 
                 Button {
+                    isBetFieldFocused = false
                     viewModel.spinWheel(reduceMotion: reduceMotion)
                 } label: {
                     HStack(spacing: 6) {
@@ -191,7 +219,10 @@ struct RouletteView: View {
             }
 
             HStack(spacing: 10) {
-                Button(action: viewModel.clearBets) {
+                Button {
+                    isBetFieldFocused = false
+                    viewModel.clearBets()
+                } label: {
                     Label("Clear", systemImage: "xmark.circle")
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(AppTheme.textPrimary)
@@ -207,7 +238,10 @@ struct RouletteView: View {
                 .opacity(viewModel.canClearBets ? 1.0 : 0.45)
                 .disabled(!viewModel.canClearBets)
 
-                Button(action: viewModel.restart) {
+                Button {
+                    isBetFieldFocused = false
+                    viewModel.restart()
+                } label: {
                     Label("Restart", systemImage: "arrow.counterclockwise")
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(AppTheme.textPrimary)

@@ -1,16 +1,28 @@
 import SwiftUI
 
 struct ValueBetCalculatorCard: View {
+    private enum InputField: Hashable {
+        case stake
+        case odds
+        case probability
+    }
+
     @ObservedObject var viewModel: ValueBetViewModel
     var showResetButton: Bool = true
+    @FocusState private var focusedField: InputField?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if !viewModel.presets.isEmpty {
+                presetSection
+            }
+
             VStack(alignment: .leading, spacing: 12) {
                 inputField(
                     label: "Stake ($)",
                     iconName: "dollarsign",
                     placeholder: "100",
+                    field: .stake,
                     text: $viewModel.stake
                 )
 
@@ -18,6 +30,7 @@ struct ValueBetCalculatorCard: View {
                     label: "Decimal odds offered by the bookmaker",
                     iconName: "arrow.up.right",
                     placeholder: "2.10",
+                    field: .odds,
                     text: $viewModel.odds
                 )
 
@@ -25,6 +38,7 @@ struct ValueBetCalculatorCard: View {
                     label: "Your estimated true probability (%)",
                     iconName: "percent",
                     placeholder: "50",
+                    field: .probability,
                     text: $viewModel.probability
                 )
             }
@@ -32,7 +46,10 @@ struct ValueBetCalculatorCard: View {
             resultSection
 
             if showResetButton && viewModel.hasAnyInput {
-                Button(action: viewModel.reset) {
+                Button {
+                    focusedField = nil
+                    viewModel.reset()
+                } label: {
                     Label("Clear fields", systemImage: "xmark.circle")
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(AppTheme.textSecondary)
@@ -48,15 +65,70 @@ struct ValueBetCalculatorCard: View {
             RoundedRectangle(cornerRadius: AppTheme.CornerRadius.card)
                 .stroke(AppTheme.border, lineWidth: 1)
         )
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    focusedField = nil
+                }
+            }
+        }
+    }
+
+    private var presetSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Try a scenario")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(AppTheme.textSecondary)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(viewModel.presets) { preset in
+                        let isActive = viewModel.isPresetActive(preset)
+                        Button {
+                            focusedField = nil
+                            viewModel.applyPreset(preset)
+                        } label: {
+                            HStack(spacing: 6) {
+                                if isActive {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption2.bold())
+                                        .accessibilityHidden(true)
+                                }
+                                Text(preset.title)
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(isActive ? AppTheme.canvas : AppTheme.textPrimary)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: AppTheme.Layout.minimumTapTarget)
+                            .background(isActive ? AppTheme.amber : AppTheme.elevatedSurface)
+                            .cornerRadius(AppTheme.CornerRadius.control)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
+                                    .stroke(isActive ? AppTheme.amber : AppTheme.border, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Load scenario: \(preset.title)")
+                        .accessibilityValue("Stake $\(preset.stake), odds \(preset.odds), probability \(preset.probability)%")
+                        .accessibilityAddTraits(isActive ? .isSelected : [])
+                    }
+                }
+            }
+        }
     }
 
     private func inputField(
         label: String,
         iconName: String,
         placeholder: String,
+        field: InputField,
         text: Binding<String>
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let isFocused = focusedField == field
+
+        return VStack(alignment: .leading, spacing: 6) {
             Text(label)
                 .font(.subheadline.weight(.medium))
                 .foregroundColor(AppTheme.textPrimary)
@@ -70,6 +142,7 @@ struct ValueBetCalculatorCard: View {
                 TextField(placeholder, text: text)
                     .keyboardType(.decimalPad)
                     .foregroundColor(AppTheme.textPrimary)
+                    .focused($focusedField, equals: field)
                     .accessibilityLabel(label)
             }
             .padding(.horizontal, 14)
@@ -78,7 +151,7 @@ struct ValueBetCalculatorCard: View {
             .cornerRadius(AppTheme.CornerRadius.control)
             .overlay(
                 RoundedRectangle(cornerRadius: AppTheme.CornerRadius.control)
-                    .stroke(AppTheme.border, lineWidth: 1)
+                    .stroke(isFocused ? AppTheme.amber : AppTheme.border, lineWidth: isFocused ? 2 : 1)
             )
         }
     }
@@ -125,17 +198,13 @@ struct ValueBetCalculatorCard: View {
             )
 
         case .calculated(let result):
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text(summaryText(for: result))
                     .font(.subheadline)
                     .foregroundColor(AppTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(
-                    "Implied odds: \(String(format: "%.1f", result.impliedProbabilityPercent))% · Your estimate: \(String(format: "%.1f", result.winProbabilityPercent))%"
-                )
-                .font(.footnote.monospacedDigit())
-                .foregroundColor(AppTheme.textSecondary)
+                metricsRow(for: result)
             }
 
             resultBanner(
@@ -146,6 +215,68 @@ struct ValueBetCalculatorCard: View {
                 showsBorder: !result.isPositiveValue && !result.isNegativeValue
             )
         }
+    }
+
+    private func metricsRow(for result: ValueBetResult) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            metricColumn(
+                label: "Break-even",
+                value: AppTheme.formatPercent(result.impliedProbabilityPercent),
+                valueColor: AppTheme.textPrimary
+            )
+
+            metricColumn(
+                label: "Your Edge",
+                value: AppTheme.formatPercent(result.edgePercent, signed: true),
+                valueColor: signedMetricColor(result.edgePercent)
+            )
+
+            metricColumn(
+                label: "EV ROI",
+                value: AppTheme.formatPercent(result.roiPercent, signed: true),
+                valueColor: signedMetricColor(result.roiPercent)
+            )
+        }
+        .padding(.vertical, 10)
+        .overlay(
+            Rectangle()
+                .fill(AppTheme.border.opacity(0.4))
+                .frame(height: 1),
+            alignment: .top
+        )
+        .overlay(
+            Rectangle()
+                .fill(AppTheme.border.opacity(0.4))
+                .frame(height: 1),
+            alignment: .bottom
+        )
+    }
+
+    private func metricColumn(label: String, value: String, valueColor: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundColor(AppTheme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Text(value)
+                .font(.subheadline.bold().monospacedDigit())
+                .foregroundColor(valueColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func signedMetricColor(_ value: Double) -> Color {
+        if value > 0.05 {
+            return AppTheme.emerald
+        }
+        if value < -0.05 {
+            return AppTheme.lossText
+        }
+        return AppTheme.textPrimary
     }
 
     private func resultBanner(

@@ -27,15 +27,18 @@ let package = Package(
                 .phone
             ],
             supportedInterfaceOrientations: [
+                .portrait,
                 .landscapeRight,
                 .landscapeLeft,
+                .portraitUpsideDown(.when(deviceFamilies: [.pad]))
             ]
         )
     ],
     targets: [
         .executableTarget(
             name: "AppModule",
-            path: "."
+            path: ".",
+            exclude: ["Tests"]
         )
     ]
 )

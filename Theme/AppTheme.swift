@@ -50,6 +50,19 @@ enum AppTheme {
         }
         return "$\(formattedMagnitude)"
     }
+
+    static func formatPercent(_ value: Double, decimals: Int = 1, signed: Bool = false) -> String {
+        let threshold = pow(10.0, -Double(decimals)) * 0.5
+        let normalized = abs(value) < threshold ? 0.0 : value
+        let magnitude = String(format: "%.\(decimals)f", abs(normalized))
+        if normalized < 0 {
+            return "-\(magnitude)%"
+        }
+        if signed && normalized > 0 {
+            return "+\(magnitude)%"
+        }
+        return "\(magnitude)%"
+    }
 }
 
 extension Color {

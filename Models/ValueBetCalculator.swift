@@ -19,6 +19,45 @@ enum ValueBetValidationError: Equatable, Identifiable {
     }
 }
 
+struct ValueBetPreset: Identifiable, Equatable, Sendable {
+    let id: String
+    let title: String
+    let stake: String
+    let odds: String
+    let probability: String
+
+    static let defaults: [ValueBetPreset] = [
+        ValueBetPreset(
+            id: "bookmaker-vig",
+            title: "Bookmaker Vig",
+            stake: "100",
+            odds: "1.90",
+            probability: "50"
+        ),
+        ValueBetPreset(
+            id: "positive-underdog",
+            title: "+EV Underdog",
+            stake: "100",
+            odds: "2.25",
+            probability: "50"
+        ),
+        ValueBetPreset(
+            id: "roulette-red",
+            title: "Roulette Red",
+            stake: "100",
+            odds: "2.00",
+            probability: "47.37"
+        ),
+        ValueBetPreset(
+            id: "fair-coin",
+            title: "Fair Coin",
+            stake: "100",
+            odds: "2.00",
+            probability: "50"
+        )
+    ]
+}
+
 struct ValueBetResult: Equatable {
     let stake: Double
     let decimalOdds: Double
@@ -28,6 +67,11 @@ struct ValueBetResult: Equatable {
 
     var edgePercent: Double {
         winProbabilityPercent - impliedProbabilityPercent
+    }
+
+    var roiPercent: Double {
+        guard stake > 0 else { return 0.0 }
+        return (expectedValue / stake) * 100.0
     }
 
     var isPositiveValue: Bool {

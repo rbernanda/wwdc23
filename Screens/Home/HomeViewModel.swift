@@ -25,9 +25,9 @@ final class HomeViewModel: ObservableObject {
         StorySlide(
             id: 1,
             paragraphs: [
-                "For example, if a bookmaker sets the decimal odds of a team winning a fair match at 2.00, it means they expect that team to win 50% of the time.",
-                "However, they may set the odds at 1.90 on both sides instead, which builds in a bookmaker margin of about 5.3% (2 / 1.90 - 1 = 0.0526).",
-                "That means for every $100 bet on either side of the match, the bookmaker expects to earn $5 in profit on average. The odds are designed to favor the bookmaker over the long run."
+                "For example, if a bookmaker sets the decimal odds of a team winning a fair match at 2.00, that reflects a 50% implied win probability.",
+                "In practice, they often price both sides at 1.90 instead. Each side carries a 52.6% implied probability (1 / 1.90), creating a 5.26% overround above 100%.",
+                "At 1.90 odds on a true 50/50 outcome, every $100 wager returns $90 in profit when it wins and loses $100 when it misses, leaving the bookmaker with an expected $5 profit (5.0% hold) per $100 bet."
             ]
         ),
         StorySlide(
